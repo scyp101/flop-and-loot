@@ -71,8 +71,9 @@ Check("address that leads elsewhere is refused", await Fails(() => Make(Release(
 string Party(string player, string character) => $$"""{"kind":"{{PartyFile.KindName}}","format":1,"player":{{player}},"savedAt":"2026-01-01T00:00:00","character":{{character}}}""";
 const string Html = "<img src=x onerror=alert(1)>";
 string anItem = ids.First(), full = $$"""
-    {"name":"{{Html}}","obtained":["{{anItem}}","{{anItem}}",null,"{{Html}}","../../x"],"levels":{"{{anItem}}":-5,"{{Html}}":9},"has":[null,"{{Html}}"],
+    {"slot":99,"name":"{{Html}}","obtained":["{{anItem}}","{{anItem}}",null,"{{Html}}","../../x"],"levels":{"{{anItem}}":-5,"{{Html}}":9},"has":[null,"{{Html}}"],
     "progress":{"{{Html}}":1},"activeRoll":"{{Html}}","rolls":[null,{"mode":"{{Html}}","drops":[]},{"mode":"Campaign"},{"mode":"Campaign","difficulty":"{{Html}}","biomesLeft":2147483647,
+    "places":[null,{"name":null},{"name":"{{Html}}","links":[null,"{{new string('x', 5000)}}"],"spots":[null,{"type":"{{Html}}","name":"a"},{"type":"boss","name":null}],"book":"{{Html}}","simulacrum":"done"},{"name":"{{Html}}"}],
     "drops":[null,{"item":null},{"item":"{{anItem}}","state":"{{Html}}"},{"item":"{{anItem}}","state":"open","place":"{{new string('x', 5000)}}"}]}]}
     """;
 bool Rejected(string text) { try { PartyFile.Parse(text); return false; } catch (InvalidDataException) { return true; } }
@@ -82,7 +83,9 @@ Check("broken and oversized party files are refused", broken.All(Rejected), stri
 PartyFile odd = PartyFile.Parse(Party($"\"..\\\\{Html}\"", full));
 RollState only = odd.Character.Rolls.Single();
 Check("unknown values in a party file are dropped", odd.Character.Obtained.SequenceEqual([anItem]) && odd.Character.Levels.Single().Value == 0 && odd.Character.Has.Count == 0 && odd.Character.Progress.Count == 0
-    && odd.Character.ActiveRoll == "Campaign" && only.BiomesLeft == 10 && only.Drops.Single().Place.Length == 80);
+    && odd.Character.ActiveRoll == "Campaign" && odd.Character.Slot == 4 && only.BiomesLeft == 10 && only.Drops.Single().Place.Length == 80);
+Place strange = only.Places!.Single();
+Check("unknown values in the map of a party file are dropped", strange.Links.Single().Length == 80 && strange.Spots.Single() == new Spot("boss", "") && strange.Book == "" && strange.Simulacrum == "done" && strange.World == "" && strange.Stones.Count == 0 && strange.Vendors.Count == 0);
 Check("a player name cannot be a path or a tag", !odd.Player.Any("\\/:*?\"<>|".Contains) && odd.Player.Length <= PartyFile.MaxName, odd.Player);
 PartyStore store = new(Path.Combine(box, "party"));
 foreach (string n in new[] { "CON", "nul" }) store.Add(Party($"\"{n}\"", full), "Me");
@@ -98,13 +101,17 @@ if (args.Length > 1)
             string mix = Directory.CreateTempSubdirectory().FullName;
             File.Copy(SaveReader.FindFiles(player)["profile"], Path.Combine(mix, "profile.sav"));
             for (int slot = 0; slot < 5; slot++) File.Copy(SaveReader.FindFiles(host)["save_0"], Path.Combine(mix, $"save_{slot}.sav"));
-            CharacterState real = SaveReader.Read(mix).Characters[0], me = SaveReader.Read(player).Characters[0], owner = SaveReader.Read(host).Characters[0];
+            CharacterState real = SaveReader.Read(mix, true).Characters[0], me = SaveReader.Read(player).Characters[0], owner = SaveReader.Read(host).Characters[0];
             PartyFile sent = PartyFile.Parse(new PartyFile(PartyFile.KindName, 1, "Host", DateTime.Now, owner).ToJson());
             foreach (RollState map in sent.Character.Rolls)
             {
                 HashSet<string> blocked = Requirements.Blocked(map, me).Where(ids.Contains).ToHashSet();
-                HashSet<string> parser = real.Rolls.Single(x => x.Mode == map.Mode).Drops.Where(x => x.World != "Anywhere" && x.State == "blocked").Select(x => x.Item).Where(ids.Contains).ToHashSet();
+                HashSet<string> parser = real.Rolls.Single(x => x.Mode == map.Mode).Drops.Where(x => (x.World != "Anywhere" || x.Place == Requirements.AnyTime) && x.State == "blocked").Select(x => x.Item).Where(ids.Contains).ToHashSet();
+                parser.RemoveWhere(x => !blocked.Contains(x) && Requirements.HasAlternatives(x));      // the parser only looks at the first alternative
                 HashSet<string> open = map.Drops.Where(x => x.World != "Anywhere" && x.State != "done" && !x.Personal).Select(x => x.Item).Where(x => ids.Contains(x) && !blocked.Contains(x) && !me.Obtained.Contains(x)).ToHashSet();
+                var why = Requirements.Missing(map, me);
+                Check("  every blocked item says what it needs", why.Values.All(x => x.Count > 0 && x.All(y => y.Count > 0 && y.All(z => ids.Contains(z.Id) || z.Text.Length > 2 && !z.Text.Contains('_') && !z.Text.Contains('\uFFFD')))),
+                    string.Join("; ", why.Take(3).Select(x => $"{x.Key}: {string.Join(" OR ", x.Value.Select(y => string.Join(" + ", y.Select(z => z.Text))))}")));
                 Check($"{me.Name} on the {map.Mode} of {owner.Name}", blocked.SetEquals(parser), $"{open.Count} to get, {blocked.Count} blocked. Differs: {string.Join(", ", blocked.Except(parser).Select(x => "+" + x).Concat(parser.Except(blocked).Select(x => "-" + x)))}");
             }
         }
@@ -114,6 +121,11 @@ if (args.Length > 0)
     SaveState s = SaveReader.Read(args[0]);
     PartyFile with = PartyFile.Create("A/b", s, 0, true), without = PartyFile.Parse(PartyFile.Create("A/b", s, 0, false).ToJson());
     Check("party file with map", with.Character.Rolls.Count > 0 && with.FileName(5).Contains("A b - ") && with.FileName(5).Contains("with map"), with.FileName(5));
+    string[] lists = [.. s.Characters.SelectMany(x => x.Rolls).Select(r => string.Join(",", r.Drops.Where(d => d.Place == Requirements.AnyTime).Select(d => d.Item).Order()))];
+    HashSet<string> wrong = s.Characters.SelectMany(c => c.Rolls.SelectMany(r => { var m = Requirements.Missing(r, c); return r.Drops.Where(d => ids.Contains(d.Item) && !d.Personal && d.State != "done" && d.Place != "Ready to craft" && (d.State == "blocked") != m.ContainsKey(d.Item)).Select(d => d.Item); })).ToHashSet();
+    Check("the player's own list follows the same rules", wrong.Count == 0, string.Join(", ", wrong));
+    Check("Any time items are the same on every map", lists.Distinct().Count() == 1 && lists[0].Length > 0);
+    Check("the map stays the same in a party file", JsonSerializer.Serialize(PartyFile.Parse(with.ToJson()).Character.Rolls.Select(x => x.Places)) == JsonSerializer.Serialize(s.Characters[0].Rolls.Select(x => x.Places)));
     Check("party file without map", without.Character.Rolls.Count == 0 && without.Character.Obtained.SequenceEqual(with.Character.Obtained) && without.FileName(5).Contains("items only"));
     foreach (CharacterState c in s.Characters)
     {
@@ -121,6 +133,12 @@ if (args.Length > 0)
         Check($"reads {c.Name}", have > 0, $"{have} of {ids.Count} obtained, active: {c.ActiveRoll}");
         foreach (RollState r in c.Rolls)
         {
+            Dictionary<string, Place> places = r.Places!.ToDictionary(x => x.Name);                 // throws when two areas share a name
+            string[] odds = [.. places.Values.SelectMany(p => p.Links.Where(l => !places.TryGetValue(l, out Place? q) || q.World != p.World).Select(l => $"{p.Name} > {l}"))];
+            Check($"  every link on the map of the {r.Mode} leads to an area of the same world", places.Count > 1 && odds.Length == 0, $"{places.Count} areas. {string.Join(", ", odds)}");
+            Check("  the current area is on the map", r.CurrentPlace == null || places.ContainsKey(r.CurrentPlace));
+            string[] lost = [.. r.Drops.Where(d => d.World != "Anywhere" && !places.ContainsKey(d.Place)).Select(d => d.Place).Distinct()];
+            Check("  every area with items is on the map", lost.Length == 0, string.Join(", ", lost));
             var missing = r.Drops.Where(x => ids.Contains(x.Item) && !c.Obtained.Contains(x.Item)).ToArray();
             Console.WriteLine($"     {r.Mode} ({r.Difficulty}), at {r.CurrentPlace}: " +
                 string.Join(", ", missing.GroupBy(x => x.State).Select(g => $"{g.Select(x => x.Item).Distinct().Count()} {g.Key}")));
@@ -130,6 +148,25 @@ if (args.Length > 0)
     string before = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(SaveReader.FindFiles(args[0])["profile"])));
     SaveReader.Read(args[0]);
     Check("the save is left untouched", before == Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(SaveReader.FindFiles(args[0])["profile"]))));
+}
+// ---------- a save with an unfinished character: made from a real one by emptying what the game writes last ----------
+if (args.Length > 0)
+{
+    string half = Directory.CreateTempSubdirectory().FullName;
+    Dictionary<string, string> from = SaveReader.FindFiles(args[0]);
+    foreach ((string name, string path) in from.Where(x => x.Key == "profile" || x.Key.StartsWith("save_"))) File.Copy(path, Path.Combine(half, name + ".sav"));
+    var profile = lib.remnant2.saves.Model.SaveFile.Read(from["profile"]);
+    var places = ((lib.remnant2.saves.Model.Properties.ArrayProperty)profile.SaveData.Objects[0].Properties!.Lookup["Characters"].Value!).Items.Cast<lib.remnant2.saves.Model.Properties.ObjectProperty>().ToList();
+    int free = places.FindIndex(x => x.ClassName == null);
+    if (free > 0)
+    {
+        SaveState whole = SaveReader.Read(args[0]);
+        places[free].ObjectIndex = places[0].ObjectIndex;                     // a character whose world file is missing
+        lib.remnant2.saves.Model.SaveFile.Write(Path.Combine(half, "profile.sav"), profile);
+        File.WriteAllBytes(Path.Combine(half, $"save_{free}.sav"), File.ReadAllBytes(from["profile"]));   // and one that cannot be parsed
+        SaveState rest = SaveReader.Read(half);
+        Check("one broken character does not hide the others", rest.Unread.SequenceEqual([.. whole.Unread, free]) && JsonSerializer.Serialize(rest.Characters) == JsonSerializer.Serialize(whole.Characters), $"left out: {string.Join(", ", rest.Unread.Select(x => x + 1))}");
+    }
 }
 Console.WriteLine(failed == 0 ? "All checks passed." : $"{failed} failed.");
 return failed;

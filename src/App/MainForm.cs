@@ -139,15 +139,15 @@ internal class MainForm : SeamlessForm
         return Path.GetFileName(dialog.FileName);
     }
 
-    /// <summary>For each player, the items they cannot get yet on one map. "" stands for the player of this app.</summary>
-    private Dictionary<string, List<string>> Blocked(string owner, string mode, int character)
+    /// <summary>For each player, the items they cannot get yet on one map, and what each one still asks for. "" stands for the player of this app.</summary>
+    private Dictionary<string, Dictionary<string, List<List<Need>>>> Blocked(string owner, string mode, int character)
     {
         CharacterState me = (_state ?? throw new InvalidOperationException("Load your save first.")).Characters[character];
         List<PartyFile> partners = _party.List();
         CharacterState host = owner == "" ? me : partners.First(x => x.Player == owner).Character;
         RollState map = host.Rolls.First(x => x.Mode == mode);
-        Dictionary<string, List<string>> blocked = new() { [""] = Requirements.Blocked(map, me) };
-        foreach (PartyFile p in partners) blocked[p.Player] = Requirements.Blocked(map, p.Character);
+        Dictionary<string, Dictionary<string, List<List<Need>>>> blocked = new() { [""] = Requirements.Missing(map, me) };
+        foreach (PartyFile p in partners) blocked[p.Player] = Requirements.Missing(map, p.Character);
         return blocked;
     }
 

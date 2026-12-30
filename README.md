@@ -8,16 +8,20 @@ Named after the best move in the game.
 
 ## What it does
 
-- Grab now: your missing items in the current campaign or adventure map, area by area. The area you are in comes first, then the areas with the most to get. This includes injectables and hidden items, because they are in your save.
-- How to get each item in plain steps, with a link to its wiki page.
+- Grab now: your missing items in the current campaign or adventure map, area by area. The area you are in is always on top, then the areas with the most to get. You can also sort by travel order, area, item type or name, and close the areas you are done with. This includes injectables and hidden items, because they are in your save.
+- How to get each item in plain steps, with a link to its wiki page. Item names inside the steps open that item.
 - A warning when items share one choice, so you know you can only take one per map.
-- A separate list for items you cannot get yet because you lack something they need.
+- Items you cannot get yet are marked Blocked, with what is missing.
+- Map: every area in your roll and how the areas connect, with bosses, injectables, vendors and the items you still need. It is off until you turn it on, and you choose how much it shows.
 - Pins: keep items you are hunting on top. The app says whether they are in your current map, and unpins them once you have them.
 - All items: 849 collectibles with progress per type, search and filters.
 - Extras: 269 perks, skills, built-in mods, prism bonuses and Boss Rush pylons in their own tab.
-- Co-op for up to three players: swap small files and see who still needs what on the host's map.
+- Builds: put together a full loadout slot by slot, or import one from the Remnant 2 Toolkit. See what you have, what you still need and where it is.
+- An icon for each type of item, and a mark on items you can only get in co-op.
+- Co-op for up to three players: swap small files and see who still needs what on the host's map. Each player has a fixed colour.
 - Backups: copies of your save in folders named by date, time, character and item count, with a Restore button for Steam saves.
-- Updates by itself each time the game saves. Works with several characters.
+- Help when a save does not load, with the likely causes and what to do.
+- Updates by itself each time the game saves. Works with several characters, numbered as in the game.
 - Light and dark mode. It follows Windows until you press the sun or moon button at the top right.
 
 ## What you need
@@ -50,6 +54,8 @@ To build it yourself, see [Build it yourself](#build-it-yourself).
 
 There is also a portable zip. Extract the whole folder and run `FlopAndLoot.exe`.
 
+If your save does not load, the app shows what to try. Most often Steam or the Xbox app has not finished syncing.
+
 To check a download, compare it with `SHA256SUMS.txt` on the Releases page.
 
 ## How to use it
@@ -57,6 +63,18 @@ To check a download, compare it with `SHA256SUMS.txt` on the Releases page.
 ### Grab now
 
 Switch between Campaign and Adventure at the top. Press an item's name for its effect and full steps. Press the pin to keep it on top. Items you pick up leave the list the next time the game saves. Reload reads the save right away.
+
+Press an area's title to close or open it, or use Collapse all. The dropdowns filter and sort the list. A Blocked item says what it needs first. Choose Open only to hide those.
+
+### Map
+
+![The Map tab: areas of one world and how they connect](docs/map.png)
+
+The map gives away your roll, so it is off at first. Tick "Show the map" to turn it on. Then choose what it shows: injectables and events, bosses, vendors, trait books and simulacrums, items to get. With all of them off you see only the areas and their names.
+
+Press an area for the way there from where you are, its world stones and the items to get. In co-op, pick whose map to show at the top.
+
+It shows which areas connect, not the layout inside an area. The save does not hold that.
 
 ### All items
 
@@ -70,6 +88,21 @@ Obtained items are green. The save always decides what is obtained. If your save
 
 Perks, skills, built-in mods, prism bonuses and Boss Rush pylons, counted apart from the 849.
 
+### Builds
+
+![The Builds tab](docs/builds.png)
+
+Press New build, give it a name, and press a slot to fill it. Each slot lists only what fits: long guns for the long gun, melee mutators for the melee weapon, skills of the archetype you picked. A weapon with a built-in mod shows that mod and has no free mod slot. Traits have a level from 1 to 10, and the app counts the points.
+
+To import a build from the toolkit:
+
+1. Open a build on [remnant2toolkit.com](https://remnant2toolkit.com) and export it as CSV.
+2. In the app, open Builds and press Import from Remnant 2 Toolkit, or drop the file on the window.
+
+The toolkit's CSV file leaves out the amulet, armor, relic and prism. The app tells you, so you can pick them in the empty slots.
+
+Below the slots, the app lists what you need that is in your current maps, what you need from other maps, and what you have. Pin what I need puts all missing items on top of Grab now.
+
 ### Co-op
 
 ![Co-op: who still needs what on the map](docs/co-op-map.png)
@@ -82,7 +115,9 @@ The map belongs to the host, so it is only in the host's save. Party files bring
    - Everyone else: your items are enough. The host then sees what you need. You can include your map too.
 3. Send it to the others, for example on Discord.
 4. Each of you presses Load a partner's file, or drops the files on the window. You can have two partners at a time. A newer file from the same player replaces the old one.
-5. Open Grab now and pick whose map you are on. Every item shows who still needs it. Set "Needed by" to your own name to track only your items. A name marked "blocked" is missing something that item needs first.
+5. Open Grab now or Map and pick whose map you are on. Every item shows who still needs it. Set "Needed by" to your own name to track only your items. A name marked "blocked" is missing something that item needs first. The host is always the first colour, and the others keep theirs.
+
+You can pin an item a partner needs, even if you own it. The pin goes away once nobody in the group needs it.
 
 Export again after a reroll or after picking things up. Your own part updates by itself.
 
@@ -132,7 +167,9 @@ The app does not check for updates unless you ask it to. Press Check for updates
 
 ## Good to know
 
-- Grab now gives away what is in your map. Leave it closed if you want to be surprised.
+- Grab now gives away what is in your map. Leave it closed if you want to be surprised. The Map tab stays off until you turn it on.
+- To see a partner's map in the Map tab, they need version 1.1.0 or newer when they export their file.
+- The icons are drawn for this app. They show the type of item, not the item itself.
 - An archetype trait counts as obtained only when your save lists it. Other trackers may count it earlier.
 - Prism bonuses, fusions and Boss Rush pylons are not in the save, so tick those by hand.
 - A game update can change the save format. If the app stops reading your save, please open an issue. Do not attach your save unless you are happy for others to see it.
@@ -141,7 +178,7 @@ The app does not check for updates unless you ask it to. Press Check for updates
 
 The app has only been tested with Steam and Xbox app (PC) saves. Other versions of the game might be compatible, but have not been tested. If your save is not found, press Change folder and pick the folder that holds `profile.sav`.
 
-- A Steam save (campaign, Survivor) and an Xbox app save (campaign on Apocalypse, adventure on Veteran).
+- Steam saves (campaign on Survivor and Veteran, adventure on Veteran) and Xbox app saves (campaign on Apocalypse, adventure on Veteran), with one to four characters, one of them Hardcore.
 
 ## Build it yourself
 

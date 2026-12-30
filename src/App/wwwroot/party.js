@@ -10,18 +10,18 @@ Host.party = (() => {
     group.me = myName() || "You";
     group.partners = files.map(f => ({ ...f, owned: new Set(f.character.obtained) }));
     if (view.map && !partner(view.map)?.character.rolls.length) Object.assign(view, { map: "", roll: "" });   // gone, or sent without a map
+    if (files.length) marks.gpins = marks.gpins.filter(lacked);
     if (view.need && view.need !== "me:" && !partner(view.need)) view.need = "";
   }
   /** Asks the app what each player cannot get yet on the shown map. */
   async function refresh() {
     if (!who()) return draw();
     const now = ++turn;
-    if (!together()) group.blocked = {};
-    else try {
+    try {
       const r = await call("partyBlocked", view.map, roll().mode, String(chars().indexOf(who())));
       if (now !== turn) return;
-      group.blocked = Object.fromEntries(Object.entries(r).map(([k, v]) => [k, new Set(v)]));
-    } catch (e) { say(`Could not compare the maps: ${e.message}`); }
+      group.blocked = r;
+    } catch (e) { say(`Could not work out what is blocked: ${e.message}`); }
     draw();
   }
   async function reload() { prepare(await call("partyList")); await refresh(); }
@@ -46,13 +46,13 @@ Host.party = (() => {
 
   function drawTab() {
     const list = group.partners;
-    $("map").hidden = !list.length; $("need").hidden = !list.length || view.tab !== "grab";
+    $("map").hidden = !list.length; $("need").hidden = !list.length || !["grab", "atlas"].includes(view.tab);
     $("map").innerHTML = [["", "My map"], ...list.filter(p => p.character.rolls.length).map(p => [p.player, `${p.player}'s map`])].map(([v, t]) => `<option value="${esc(v)}"${v === view.map ? " selected" : ""}>${esc(t)}</option>`).join("");
     $("need").innerHTML = [["", "Needed by anyone"], ["me:", `Needed by ${group.me}`], ...list.map(p => [p.player, `Needed by ${p.player}`])].map(([v, t]) => `<option value="${esc(v)}"${v === view.need ? " selected" : ""}>${esc(t)}</option>`).join("");
     $("pname").textContent = myName();
     $("pload").classList.toggle("off", list.length >= 2);
-    $("plist").innerHTML = `<div class="bk"><span><b>${esc(group.me)}</b> (you)<small>${esc(who()?.name || "No save loaded")}, ${count(items)} of ${items.length} items</small></span></div>` +
-      list.map(p => `<div class="bk"><span><b>${esc(p.player)}</b><small>${esc(p.character.name)}, ${items.filter(x => p.owned.has(x.i)).length} of ${items.length} items. ${p.character.rolls.length ? "Map shared." : "Items only, no map."} From ${esc(new Date(p.savedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}</small></span><button data-premove="${esc(p.player)}">Remove</button></div>`).join("");
+    $("plist").innerHTML = `<div class="bk"><span><b>${list.length ? `<i class="dot ${color("")}"></i>` : ""}${esc(group.me)}</b> (you)<small>${esc(who() ? `Character ${charName(who())}` : "No save loaded")}, ${count(items)} of ${items.length} items</small></span></div>` +
+      list.map(p => `<div class="bk"><span><b><i class="dot ${color(p.player)}"></i>${esc(p.player)}</b><small>${esc(p.character.name)}, ${items.filter(x => p.owned.has(x.i)).length} of ${items.length} items. ${p.character.rolls.length ? "Map shared." : "Items only, no map."} From ${esc(new Date(p.savedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}</small></span><button data-premove="${esc(p.player)}">Remove</button></div>`).join("");
   }
 
   return {

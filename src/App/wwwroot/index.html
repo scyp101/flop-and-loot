@@ -17,26 +17,42 @@
     <label class="btn" id="pick" hidden>Load save files<input type="file" id="file" accept=".sav" multiple></label>
     <form id="pathrow" hidden><input id="path" aria-label="Save folder" spellcheck="false" placeholder="Leave empty to search the usual places"><button type="button" id="browse" hidden>Browse</button><button>Use this folder</button></form>
   </div>
-  <p id="fresh" hidden></p>
+  <p id="fresh" hidden><span id="freshtext"></span><button id="freshno" aria-label="Close" title="Close">&times;</button></p>
 </header>
-<nav><button data-tab="grab">Grab now</button><button data-tab="all">All items</button><button data-tab="extras">Extras</button><button data-tab="party">Co-op</button><button data-tab="backups">Backups</button><button data-tab="updates" id="tabupdates">Updates</button></nav>
+<nav><button data-tab="grab">Grab now</button><button data-tab="atlas">Map</button><button data-tab="all">All items</button><button data-tab="extras">Extras</button><button data-tab="builds">Builds</button><button data-tab="party">Co-op</button><button data-tab="backups">Backups</button><button data-tab="updates" id="tabupdates">Updates</button></nav>
 <div id="page" tabindex="-1">
+<section id="trouble" hidden><div id="troublebody"></div><div class="do"><button id="troubleretry" class="solid">Try again</button><button id="troublefolder">Change folder</button></div></section>
 <div id="bar">
   <input id="q" type="search" placeholder="Search item, area or effect" aria-label="Search">
   <div class="seg" id="show"><button data-v="all">All</button><button data-v="no">Missing</button><button data-v="yes">Obtained</button></div>
-  <select id="need" aria-label="Needed by" hidden></select><select id="type" aria-label="Type"></select><select id="world" aria-label="World"></select><select id="area" aria-label="Area"></select>
+  <select id="need" aria-label="Needed by" hidden></select><select id="type" aria-label="Type"></select><select id="world" aria-label="World"></select><select id="area" aria-label="Area"></select><select id="build" aria-label="Build"></select>
+  <select id="state" aria-label="Open or blocked"><option value="">Open and blocked</option><option value="open">Open only</option><option value="blocked">Blocked only</option></select>
+  <select id="sort" aria-label="Sort by"><option value="most">Sort: most to get</option><option value="route">Sort: travel order</option><option value="place">Sort: area A to Z</option><option value="type">Sort: item type</option><option value="name">Sort: item name</option></select>
 </div>
 <section id="pinned" hidden></section>
-<main id="grab"><p class="note" id="gnote"></p><div id="places"></div><details id="blockedbox"><summary id="bsum"></summary><p class="note">These are in your roll, but you lack something they need first.</p><div id="blocked"></div></details></main>
+<main id="grab"><p class="note" id="gnote"></p><div id="places"></div></main>
 <main id="all">
   <div class="meters" id="types"></div>
   <p class="note" id="note"></p>
-  <table><thead><tr><th class="c1">Item</th><th class="c3">Where</th><th>How to obtain</th><th class="c6">Obtained</th></tr></thead><tbody id="rows"></tbody></table>
+  <table><thead><tr><th class="c1">Item</th><th class="c3">Where</th><th>How to obtain</th><th class="c5">Build(s)</th><th class="c6">Obtained</th></tr></thead><tbody id="rows"></tbody></table>
   <button id="next" hidden>Show more</button></main>
 <main id="extras">
   <div class="meters" id="xtypes"></div>
   <p class="note" id="xnote"></p>
   <table><thead><tr><th class="c1">Extra</th><th>What it does</th><th class="c4">How to obtain</th><th class="c6">Obtained</th></tr></thead><tbody id="xrows"></tbody></table></main>
+<main id="atlas">
+  <div id="mapoff"><h2>The map is off</h2><p class="note">It shows every area in your roll and how the areas connect. That gives away things you may want to find yourself. Choose how much you want to see.</p></div>
+  <div class="maptop"><label class="switch"><input type="checkbox" id="mapon"> Show the map</label><div class="chips" id="maplayers" role="group" aria-label="What the map shows"></div></div>
+  <div id="atlasbody"></div></main>
+<main id="builds">
+  <div class="btop"><div class="tiles" id="blds"></div><div class="do"><button id="bnew">New build</button><label class="btn2">Import from Remnant 2 Toolkit<input type="file" id="bfile" accept=".csv" multiple></label></div></div>
+  <p id="bdsay" role="status"></p>
+  <div id="bnone" class="empty"><h2>No builds yet</h2><p>Make one and fill its slots, or import one. On the build's page on remnant2toolkit.com, export it as CSV, then import that file here. You then see what you have and what you still need.</p></div>
+  <div id="bone" hidden>
+    <div class="bhead"><div><h2 id="btitle"></h2><p class="note" id="bcount"></p></div><div class="do"><button id="bpin">Pin what I need</button><button id="bren">Rename</button><button id="bdel">Delete</button></div></div>
+    <div id="bslots"></div>
+    <div id="brows"></div>
+  </div></main>
 <main id="backups">
   <p class="note" id="bnote"></p>
   <div id="bpanel">
@@ -50,6 +66,9 @@
     <p id="bsay" role="status"></p>
     <h2>Your backups</h2><div id="blist"></div>
   </div></main>
+<dialog id="card"><div id="cardbody"></div><div class="do"><button id="cardback">Back</button><button id="cardpin">Pin</button><button id="cardclose" class="solid">Close</button></div></dialog>
+<dialog id="picker"><h2 id="pickh"></h2><div class="pickbar"><input id="pickq" type="search" placeholder="Search name or effect" aria-label="Search" autocomplete="off" spellcheck="false"><div class="seg" id="pickshow"><button data-v="">All</button><button data-v="yes">Have</button><button data-v="no">Need</button></div></div><div id="pickrows"></div><div class="do"><button id="pickclear">Leave empty</button><button id="pickno" class="solid">Close</button></div></dialog>
+<dialog id="named"><form id="namedform"><h2>Name of the build</h2><input id="namedtext" maxlength="60" autocomplete="off" spellcheck="false" aria-label="Name of the build"><div class="do"><button type="button" id="namedno">Cancel</button><button class="solid">Save</button></div></form></dialog>
 <main id="party">
   <p class="note">Play as a group of up to three. Everyone sends their party file to the others, and Grab now shows what each of you still needs on the map you are on.</p>
   <h2>Your file</h2>
@@ -72,4 +91,4 @@
   <input id="helloname" maxlength="24" autocomplete="off" spellcheck="false" aria-label="Your name"><div class="do"><button type="button" id="hellono">Cancel</button><button class="solid">Save</button></div></form></dialog>
 <dialog id="ask"><h2 id="askh"></h2><div id="askp"></div><div class="do"><button id="askno">Cancel</button><button id="askyes" class="solid"></button></div></dialog>
 <footer>Fan-made and not affiliated with Gunfire Games or Arc Games. Saves are read with <a href="https://github.com/AndrewSav/lib.remnant2.analyzer">lib.remnant2.analyzer</a>. Item data also comes from the <a href="https://github.com/joshpayette/remnant2-toolkit">Remnant 2 Toolkit</a> and the <a href="https://remnant.wiki">Remnant 2 Wiki</a>. Backups follow the idea of <a href="https://github.com/Razzmatazzz/RemnantSaveGuardian">Remnant Save Guardian</a>. Your save folder is only written to when you press Restore.</footer></div>
-<script src="saves.js"></script><script src="host-app.js"></script><script src="party.js"></script><script src="app.js"></script></body></html>
+<script src="saves.js"></script><script src="host-app.js"></script><script src="icons.js"></script><script src="builds.js"></script><script src="atlas.js"></script><script src="party.js"></script><script src="app.js"></script></body></html>

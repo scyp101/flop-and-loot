@@ -1,16 +1,36 @@
 namespace FlopAndLoot.Core;
 
-/// <summary>What the page needs to know about the saves. Serialized to JSON as is.</summary>
-public record SaveState(DateTime SavedAt, int ActiveCharacter, List<CharacterState> Characters);
+/// <summary>
+/// What the page needs to know about the saves. Serialized to JSON as is. Unread lists the places, from 0, of characters that
+/// are not finished yet, so there is nothing to show for them.
+/// </summary>
+public record SaveState(DateTime SavedAt, int ActiveCharacter, List<CharacterState> Characters, List<int> Unread);
 
-/// <summary>Has lists what matters for requirements, Progress the count of finished biomes: see <see cref="Requirements"/>.</summary>
-public record CharacterState(string Name, bool Hardcore, List<string> Obtained, Dictionary<string, int> Levels, List<string> Has, Dictionary<string, int> Progress, string ActiveRoll, List<RollState> Rolls);
+/// <summary>Has lists what matters for requirements, Progress the count of finished biomes: see <see cref="Requirements"/>.
+/// Slot is the place in the game's character list, from 0.</summary>
+public record CharacterState(string Name, bool Hardcore, List<string> Obtained, Dictionary<string, int> Levels, List<string> Has, Dictionary<string, int> Progress, string ActiveRoll, List<RollState> Rolls, int Slot = 0);
+
+/// <summary>Something an item asks for that a player lacks: an item, a quest item or a challenge.</summary>
+public record Need(string Id, string Text);
 
 /// <summary>
 /// One rolled world: the campaign or the adventure of a character. QuestItems are held in this world,
 /// Challenges can be finished in it. Both only list what a requirement asks for. BiomesLeft counts unfinished worlds.
+/// Places is the map: every area with its neighbors. Party files from before 1.1.0 do not have it.
 /// </summary>
-public record RollState(string Mode, string Difficulty, string? CurrentPlace, List<Drop> Drops, List<string> QuestItems, List<string> Challenges, int BiomesLeft);
+public record RollState(string Mode, string Difficulty, string? CurrentPlace, List<Drop> Drops, List<string> QuestItems, List<string> Challenges, int BiomesLeft, List<Place>? Places = null);
+
+/// <summary>
+/// One area of a map. Story is the main story of its world in this map. Links are the names of the areas next to it.
+/// Book (trait book) and Simulacrum are "" when there is none, else "open" or "done".
+/// </summary>
+public record Place(string Name, string World, string Story, List<string> Links, List<string> Stones, List<Spot> Spots, List<string> Vendors, string Book, string Simulacrum, bool BloodMoon);
+
+/// <summary>Something to find in an area. Type is one of <see cref="Kinds"/>.</summary>
+public record Spot(string Type, string Name)
+{
+    public static readonly string[] Kinds = ["injectable", "boss", "miniboss", "overworld POI"];
+}
 
 /// <summary>
 /// One item that can drop in this roll. State is "open", "blocked" (something it needs is missing)

@@ -2,6 +2,35 @@
 
 Every release of this tool, newest first. Version numbers are `MAJOR.MINOR.PATCH`.
 
+## 1.1.0 (2026-12-30)
+
+### Added
+
+- Builds: a loadout with a slot for every archetype, skill, weapon, mod, mutator, armor piece, amulet, ring, relic, fragment, prism bonus, concoction, consumable and trait. Fill it by hand or import a CSV from the Remnant 2 Toolkit. Shows what you have, what you need and where it is.
+- Map: every area in the campaign or adventure and how the areas connect, with a choice of how much it shows. Off until you turn it on. Works for a partner's map too.
+- Icons for each type of item, and a mark on items you can only get in co-op.
+- Help when a save does not load, with the likely causes and what to do.
+- Grab now: close and open areas, sort by travel order, area, item type or name.
+- Item names inside texts open that item.
+- Pins for items a co-op partner needs, even if you own them.
+- A cross to close the bar with new items.
+
+### Changed
+
+- The area you are in is on top of Grab now in every sort order, also when nothing is left there.
+- Blocked items are in the main list with a Blocked tag, and say what is missing.
+- Every player in a group has a fixed colour. The host is always the first.
+- Characters show their number from the game, so two with the same archetypes are easy to tell apart.
+- Longer filter rows wrap, so their labels are not cut off.
+
+### Fixed
+
+- Saves could not be read after making a new character. This happened on Steam when a character was made but not started, and on Xbox until the game had synced the new character.
+- "Any time" items did not list everyone in the group who needs them.
+- Items you can get in one of two ways showed as blocked when only the second way was open.
+- Text and arrows in the dropdowns at the top were out of line.
+- Headings in dialogs were too close to the text field below, and tab names broke into two lines in a small window.
+
 ## 1.0.0 (2026-12-30)
 
 First release.

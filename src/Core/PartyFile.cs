@@ -57,9 +57,16 @@ public record PartyFile(string Kind, int Format, string Player, DateTime SavedAt
                 x.Mode, CleanName(x.Difficulty), x.CurrentPlace == null ? null : Line(x.CurrentPlace),
                 x.Drops.Where(d => d?.Item != null && Ids.Contains(d.Item) && d.State is "open" or "blocked" or "done").Take(5000)
                     .Select(d => new Drop(d.Item, Line(d.World), Line(d.Place), Line(d.Source), d.State, d.ReadyToCraft, d.Personal)).ToList(),
-                Asked(x.QuestItems), Asked(x.Challenges), Math.Clamp(x.BiomesLeft, 0, 10))).ToList()));
+                Asked(x.QuestItems), Asked(x.Challenges), Math.Clamp(x.BiomesLeft, 0, 10), Places(x.Places))).ToList(),
+            Math.Clamp(c.Slot, 0, 4)));
     }
 
+    private static List<Place>? Places(IEnumerable<Place>? list) => list?.Where(x => !string.IsNullOrEmpty(x?.Name)).DistinctBy(x => Line(x.Name)).Take(100).Select(x => new Place(
+        Line(x.Name), Line(x.World), Line(x.Story), Lines(x.Links), Lines(x.Stones),
+        (x.Spots ?? []).Where(y => y != null && Spot.Kinds.Contains(y.Type)).Take(20).Select(y => new Spot(y.Type, Line(y.Name))).ToList(),
+        Lines(x.Vendors), Found(x.Book), Found(x.Simulacrum), x.BloodMoon)).ToList();
+    private static List<string> Lines(IEnumerable<string>? list) => (list ?? []).Where(x => !string.IsNullOrEmpty(x)).Take(20).Select(Line).ToList();
+    private static string Found(string? text) => text is "open" or "done" ? text : "";
     private static List<string> Items(IEnumerable<string>? list) => (list ?? []).Where(x => x != null && Ids.Contains(x)).Distinct().ToList();
     private static List<string> Asked(IEnumerable<string>? list) => (list ?? []).Where(x => x != null && Requirements.IsKnown(x)).Distinct().ToList();
     private static string Line(string? text) => text is null ? "" : text.Length > 80 ? text[..80] : text;
