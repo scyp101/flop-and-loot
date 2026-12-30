@@ -52,8 +52,6 @@ To build it yourself, see [Build it yourself](#build-it-yourself).
    - Steam: `Saved Games\Remnant2\Steam\<number>` in your user folder
    - Xbox app: `AppData\Local\Packages\PerfectWorldEntertainment.GFREMP2_jrajkyc4tsa6w\SystemAppData\wgs` in your user folder
 
-There is also a portable zip. Extract the whole folder and run `FlopAndLoot.exe`.
-
 If your save does not load, the app shows what to try. Most often Steam or the Xbox app has not finished syncing.
 
 To check a download, compare it with `SHA256SUMS.txt` on the Releases page.
@@ -157,7 +155,7 @@ Xbox saves can be backed up but not restored from the app, because Xbox syncs th
 
 ![The Updates tab](docs/updates.png)
 
-The app does not check for updates unless you ask it to. Press Check for updates, or tick the box to let it update when it starts. It downloads the installer from this page, checks it against the published checksum, installs it and opens again. The portable version opens the download page instead.
+The app does not check for updates unless you ask it to. Press Check for updates, or tick the box to let it update when it starts. It downloads the installer from this page, checks it against the published checksum, installs it and opens again.
 
 ## Is it safe?
 
@@ -182,7 +180,7 @@ The app has only been tested with Steam and Xbox app (PC) saves. Other versions 
 
 ## Build it yourself
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [NSIS](https://nsis.sourceforge.io) 3. On Windows run `.\build.ps1`. On Linux or WSL run `./build.sh`, which also needs zip. The installer, the portable zip and the checksums land in `dist/`.
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [NSIS](https://nsis.sourceforge.io) 3. On Windows run `.\build.ps1`. On Linux or WSL run `./build.sh`. The installer and its checksum land in `dist/`.
 
 To run only the tests: `dotnet run --project src/Tests`. Add a folder with a copy of your save to test the reader on it too. Add a second player's folder to test the co-op rules.
 

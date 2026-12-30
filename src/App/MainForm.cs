@@ -176,7 +176,7 @@ internal class MainForm : SeamlessForm
         return dialog.ShowDialog(this) == DialogResult.OK ? dialog.SelectedPath : null;
     }
 
-    /// <summary>Installed copies update in place. A portable copy only gets the download page, since it has no installer.</summary>
+    /// <summary>Installed copies update in place. A copy that was not installed only gets the download page, since it has no installer.</summary>
     private async Task<object?> GetUpdate()
     {
         Update update = _update ?? throw new InvalidOperationException("Check for updates first.");
