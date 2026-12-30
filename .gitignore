@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+build/
+dist/
+
+# Editor files
+.vs/
+.vscode/
+.idea/
+*.user
+
+# OS files
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Never commit anyone's saves
+*.sav
+*.bak
+*.floploot
