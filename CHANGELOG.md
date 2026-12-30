@@ -2,6 +2,30 @@
 
 Every release of this tool, newest first. Version numbers are `MAJOR.MINOR.PATCH`.
 
+## 1.2.0 (2026-12-31)
+
+### Added
+
+- Builds: the numbers of a build, in the order of the stats page in the game. Press a number to see where it comes from. Bonuses that need a trigger are listed apart.
+- Builds: every number behind this can be changed in the app, for when a game update changes something.
+- Builds: fill a build from a loadout saved in the game.
+- Builds: filter each slot by the 23 keywords the game uses, such as Melee, Weakspot or Shield.
+- Builds: levels for relic fragments and prism bonuses.
+- Locations: every area with a short text, its items, vendors, people and quest items. Quest items say where they are and what to do with them.
+- Vendors: what each vendor sells or trades, with prices where known, and the people who are not vendors.
+- Map: people such as Nimue on the area where they are, and a text for each area.
+- Co-op: All items, Extras and the item window say who has an item and who needs it. All items and Extras can be filtered by player.
+
+### Changed
+
+- New icons for item types, drawn after the pictures in the game.
+
+### Fixed
+
+- A build with empty slots no longer says it is complete.
+- Pins on perks and prism bonuses named partners as missing them when the app could not know.
+- With partners loaded, the Co-op tab could say "Load your save first" right after the start.
+
 ## 1.1.0 (2026-12-30)
 
 ### Added

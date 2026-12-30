@@ -16,7 +16,8 @@ Named after the best move in the game.
 - Pins: keep items you are hunting on top. The app says whether they are in your current map, and unpins them once you have them.
 - All items: 849 collectibles with progress per type, search and filters.
 - Extras: 269 perks, skills, built-in mods, prism bonuses and Boss Rush pylons in their own tab.
-- Builds: put together a full loadout slot by slot, or import one from the Remnant 2 Toolkit. See what you have, what you still need and where it is.
+- Builds: put together a full loadout slot by slot, or import one from the Remnant 2 Toolkit. See what you have, what you still need and where it is, and the numbers of the build as the game counts them.
+- Locations and Vendors: what is in each area, who you meet, what to do with quest items, and what each vendor sells.
 - An icon for each type of item, and a mark on items you can only get in co-op.
 - Co-op for up to three players: swap small files and see who still needs what on the host's map. Each player has a fixed colour.
 - Backups: copies of your save in folders named by date, time, character and item count, with a Restore button for Steam saves.
@@ -68,9 +69,9 @@ Press an area's title to close or open it, or use Collapse all. The dropdowns fi
 
 ![The Map tab: areas of one world and how they connect](docs/map.png)
 
-The map gives away your roll, so it is off at first. Tick "Show the map" to turn it on. Then choose what it shows: injectables and events, bosses, vendors, trait books and simulacrums, items to get. With all of them off you see only the areas and their names.
+The map gives away your roll, so it is off at first. Tick "Show the map" to turn it on. Then choose what it shows: injectables and events, bosses, vendors and people, trait books and simulacrums, items to get. With all of them off you see only the areas and their names.
 
-Press an area for the way there from where you are, its world stones and the items to get. In co-op, pick whose map to show at the top.
+Press an area for a short text, the way there from where you are, its world stones and the items to get. In co-op, pick whose map to show at the top.
 
 It shows which areas connect, not the layout inside an area. The save does not hold that.
 
@@ -80,11 +81,23 @@ It shows which areas connect, not the layout inside an area. The save does not h
 
 Obtained items are green. The save always decides what is obtained. If your save does not list something you used up, press No to mark it by hand.
 
+With a partner's file loaded, each item says who has it and who needs it. The player dropdown shows only what one of you needs or has.
+
 ### Extras
 
 ![The Extras tab](docs/extras.png)
 
 Perks, skills, built-in mods, prism bonuses and Boss Rush pylons, counted apart from the 849.
+
+### Locations and Vendors
+
+![The Locations tab](docs/locations.png)
+
+Locations lists every area by world. Press a name for its items, vendors, people and quest items. Quest items has its own page, with where each one is and what to do with it. Vendors lists what each vendor sells or trades. People lists the characters who are not vendors.
+
+![The Vendors tab](docs/vendors.png)
+
+These tabs give things away that you may want to find yourself.
 
 ### Builds
 
@@ -99,7 +112,13 @@ To import a build from the toolkit:
 
 The toolkit's CSV file leaves out the amulet, armor, relic and prism. The app tells you, so you can pick them in the empty slots.
 
-Below the slots, the app lists what you need that is in your current maps, what you need from other maps, and what you have. Pin what I need puts all missing items on top of Grab now.
+To fill a build from the game, press From my save and pick one of your saved loadouts.
+
+In a slot, press keywords such as Melee or Shield to see only the items that fit all of them. Relic fragments and prism bonuses count at their highest level unless you set one.
+
+Numbers of this build shows health, armor, damage reduction, damage and the rest, in the order of the stats page in the game. Only what always works is counted. When active lists what needs a trigger. The rules were checked against the game with one full build, and against the wiki and two community build calculators. A rare item can still be off. Press Edit the numbers to correct a value. You can always go back to the value that came with the app.
+
+Below that, the app lists what you need that is in your current maps, what you need from other maps, and what you have. Pin what I need puts all missing items on top of Grab now.
 
 ### Co-op
 

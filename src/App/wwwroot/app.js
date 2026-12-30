@@ -37,7 +37,17 @@ function color(key) {
   return `p${key === host ? 1 : rest.findIndex(([k]) => k === key) + 2}`;
 }
 const tag = n => `<span class="${color(n.key)}${n.blocked ? " no" : ""}"${n.blocked ? ' title="Something this player needs first is missing"' : ""}>${esc(n.name)}${n.blocked ? " (blocked)" : ""}</span>`;
-const lacked = i => group.partners.some(p => !p.owned.has(i));               // a partner still needs it
+/** Whether a partner has an item. Party files hold items and archetype levels, so for some extras nobody can tell: then null. */
+const theirs = (p, x) => !x.extra ? p.owned.has(x.i) : x.w ? p.owned.has(x.w) : x.a ? (p.character.levels?.[x.a] ?? -1) >= x.l : null;
+const lacked = i => group.partners.some(p => theirs(p, byId[i]) === false);  // a partner still needs it
+/** One tag per player: who has it and who still needs it. */
+const tags = x => !together() ? "" : `<p class="need owns">${[["", group.me, has(x.i)], ...group.partners.map(p => [p.player, p.player, theirs(p, x)])].filter(([, , got]) => got !== null).map(([k, n, got]) => `<span class="${color(k)}${got ? " got" : ""}">${esc(n)} ${n === "You" ? got ? "have" : "need" : got ? "has" : "needs"} it</span>`).join("")}</p>`;
+/** The player filter of the item lists: "Name" or "me:" for who needs it, "has:" in front for who has it. */
+function whoFits(x) {
+  if (!view.need || !together()) return true;
+  const own = view.need.startsWith("has:"), key = own ? view.need.slice(4) : view.need, p = partner(key), got = key === "me:" ? has(x.i) : p ? theirs(p, x) : null;
+  return got === own;
+}
 function refresh() {
   const c = who(); owned = new Set(c?.obtained || []);
   for (const i of seenBy(save?.seen, c)) owned.add(i);
@@ -110,7 +120,7 @@ function whereNow(x) {
 }
 function drawPins() {
   const list = [...new Set([...marks.pins.filter(i => !has(i)), ...marks.gpins.filter(lacked)])].map(i => byId[i]).filter(Boolean), shut = view.shut.pinned;
-  const forWho = x => together() ? `<p class="need">Needed by ${[...(has(x.i) ? [] : [{ key: "", name: group.me }]), ...group.partners.filter(p => !p.owned.has(x.i)).map(p => ({ key: p.player, name: p.player }))].map(tag).join("")}</p>` : "";
+  const forWho = x => together() ? `<p class="need">Needed by ${[...(has(x.i) ? [] : [{ key: "", name: group.me }]), ...group.partners.filter(p => theirs(p, x) === false).map(p => ({ key: p.player, name: p.player }))].map(tag).join("")}</p>` : "";
   $("pinned").hidden = !list.length || !["grab", "all", "extras"].includes(view.tab);
   $("pinned").innerHTML = `<div class="place">${fold("pinned", "Pinned", "", list.length)}${shut ? "" : list.map(x => { const [no, t] = whereNow(x); return `<div class="item"><div>${name(x, x.t, "p")}</div><div><p>${linked(x.h, x.i)}</p>${t ? `<p class="loc ${no}">${esc(t)}</p>` : ""}${forWho(x)}${shared(x)}</div>${has(x.i) ? '<span class="have">You have it</span>' : button(x)}${more(x, "p")}</div>`; }).join("")}</div>`;
 }
@@ -158,17 +168,17 @@ function drawGrab() {
 }
 const meters = (all, on) => [...new Set(all.map(x => x.t))].map(t => { const a = all.filter(x => x.t === t), g = count(a); return `<button class="meter" data-t="${esc(t)}" aria-pressed="${on === t}"><span><em>${Icons(t)}${esc(t)}</em><b>${g}/${a.length}</b></span><i><u style="width:${100 * g / a.length}%"></u></i></button>`; }).join("");
 function drawAll() {
-  const list = items.filter(x => fits(x) && (!view.world || x.w === view.world) && (!view.area || x.a === view.area) && shows(x));
+  const list = items.filter(x => fits(x) && (!view.world || x.w === view.world) && (!view.area || x.a === view.area) && shows(x) && whoFits(x));
   $("types").innerHTML = meters(items, view.type);
-  $("note").innerHTML = `${list.length} item${list.length === 1 ? "" : "s"} shown.${view.q || view.type || view.world || view.area || view.build || view.show !== "all" ? ' <button id="clear">Clear filters</button>' : " Press a name for its effect and full steps."}`;
-  $("rows").innerHTML = list.slice(0, shown).map(x => `<tr class="${has(x.i) ? "got" : ""}"><td>${name(x, x.t, "a")}</td><td>${esc(x.w)}<small>${esc(x.a)}</small></td><td>${linked(x.h, x.i)}</td><td class="b">${esc(buildsOf(x.i).join(", "))}</td><td>${button(x)}</td></tr>${open === "a" + x.i ? `<tr><td colspan="5">${more(x, "a")}</td></tr>` : ""}`).join("");
+  $("note").innerHTML = `${list.length} item${list.length === 1 ? "" : "s"} shown.${view.q || view.type || view.world || view.area || view.build || view.need || view.show !== "all" ? ' <button id="clear">Clear filters</button>' : " Press a name for its effect and full steps."}`;
+  $("rows").innerHTML = list.slice(0, shown).map(x => `<tr class="${has(x.i) ? "got" : ""}"><td>${name(x, x.t, "a")}</td><td>${esc(x.w)}<small>${esc(x.a)}</small></td><td>${linked(x.h, x.i)}${tags(x)}</td><td class="b">${esc(buildsOf(x.i).join(", "))}</td><td>${button(x)}</td></tr>${open === "a" + x.i ? `<tr><td colspan="5">${more(x, "a")}</td></tr>` : ""}`).join("");
   $("next").hidden = list.length <= shown;
 }
 function drawExtras() {
-  const list = extras.filter(x => (!view.xtype || x.t === view.xtype) && search(x) && shows(x));
+  const list = extras.filter(x => (!view.xtype || x.t === view.xtype) && search(x) && shows(x) && whoFits(x));
   $("xtypes").innerHTML = meters(extras, view.xtype);
-  $("xnote").innerHTML = `${count(extras)} of ${extras.length} extras obtained. They count apart from the ${items.length} items. Prism bonuses, fusions and pylons are not in the save, so set those by hand.${view.q || view.xtype || view.show !== "all" ? ' <button id="clear">Clear filters</button>' : ""}`;
-  $("xrows").innerHTML = list.map(x => `<tr class="${has(x.i) ? "got" : ""}"><td>${name(x, x.t, "x")}</td><td>${esc(x.e)}</td><td>${linked(x.h, x.i)}</td><td>${button(x)}</td></tr>${open === "x" + x.i ? `<tr><td colspan="4">${more(x, "x")}</td></tr>` : ""}`).join("") || `<tr><td colspan="4">No extras match.</td></tr>`;
+  $("xnote").innerHTML = `${count(extras)} of ${extras.length} extras obtained. They count apart from the ${items.length} items. Prism bonuses, fusions and pylons are not in the save, so set those by hand.${view.q || view.xtype || view.need || view.show !== "all" ? ' <button id="clear">Clear filters</button>' : ""}`;
+  $("xrows").innerHTML = list.map(x => `<tr class="${has(x.i) ? "got" : ""}"><td>${name(x, x.t, "x")}</td><td>${esc(x.e)}${tags(x)}</td><td>${linked(x.h, x.i)}</td><td>${button(x)}</td></tr>${open === "x" + x.i ? `<tr><td colspan="4">${more(x, "x")}</td></tr>` : ""}`).join("") || `<tr><td colspan="4">No extras match.</td></tr>`;
 }
 function draw() {
   const c = who(), got = count(items), tab = view.tab;
@@ -179,9 +189,9 @@ function draw() {
   const m = mapOwner();
   $("roll").hidden = !m || m.rolls.length < 2;
   $("roll").innerHTML = (m?.rolls || []).map(r => `<button data-r="${esc(r.mode)}" aria-pressed="${r === roll()}">${esc(r.mode)}</button>`).join("");
-  for (const t of ["grab", "atlas", "all", "extras", "builds", "backups", ...(Host.party ? ["party"] : []), ...(Host.updates ? ["updates"] : [])]) { $(t).hidden = tab !== t; document.querySelector(`[data-tab=${t}]`).setAttribute("aria-pressed", tab === t); }
-  const lone = tab === "atlas";                                              // the map only has "Needed by"
-  $("bar").hidden = !["grab", "all", "extras"].includes(tab) && !(lone && view.atlas.on && together()); $("q").hidden = lone; $("show").hidden = tab === "grab" || lone; $("world").hidden = $("area").hidden = tab === "extras" || lone; $("type").hidden = $("sort").hidden = $("state").hidden = tab !== "grab"; $("build").hidden = tab === "extras" || lone || !Object.keys(marks.builds).length; document.body.classList.toggle("nobuilds", !Object.keys(marks.builds).length);
+  for (const t of ["grab", "atlas", "all", "extras", "locations", "vendors", "builds", "backups", ...(Host.party ? ["party"] : []), ...(Host.updates ? ["updates"] : [])]) { $(t).hidden = tab !== t; document.querySelector(`[data-tab=${t}]`).setAttribute("aria-pressed", tab === t); }
+  const lone = tab === "atlas", guide = tab === "locations" || tab === "vendors";   // the map only has "Needed by", the guide only search and world
+  $("bar").hidden = !["grab", "all", "extras", "locations", "vendors"].includes(tab) && !(lone && view.atlas.on && together()); $("q").hidden = lone; $("q").placeholder = tab === "locations" ? "Search area, item or person" : tab === "vendors" ? "Search vendor, person or item" : "Search item, area or effect"; $("show").hidden = tab === "grab" || lone || guide; $("world").hidden = tab === "extras" || lone; $("area").hidden = tab === "extras" || lone || guide; $("type").hidden = $("sort").hidden = $("state").hidden = tab !== "grab"; $("build").hidden = tab === "extras" || lone || guide || !Object.keys(marks.builds).length; document.body.classList.toggle("nobuilds", !Object.keys(marks.builds).length);
   $("sort").value = view.sort; $("state").value = view.state;
   for (const b of $("show").children) b.setAttribute("aria-pressed", b.dataset.v === view.show);
   const pool = tab === "grab" ? (roll()?.drops || []).filter(d => byId[d.item] && !byId[d.item].extra && d.state !== "done" && needers(d).length).map(d => [d.world, d.place]) : items.map(x => [x.w, x.a]);
@@ -191,7 +201,7 @@ function draw() {
   pick($("build"), "All builds", Object.keys(marks.builds).sort(), view.build);
   Host.party?.draw();
   drawPins();
-  if (tab === "grab") drawGrab(); else if (tab === "all") drawAll(); else if (tab === "extras") drawExtras(); else if (tab === "builds") Builds.draw(); else if (tab === "atlas") Atlas.draw();
+  if (tab === "grab") drawGrab(); else if (tab === "all") drawAll(); else if (tab === "extras") drawExtras(); else if (tab === "builds") Builds.draw(); else if (tab === "atlas") Atlas.draw(); else if (guide) Guide.draw();
   drawCard();
   mem("view2", view);
 }
@@ -200,7 +210,7 @@ let trail = [];
 function drawCard() {
   const x = byId[trail.at(-1)]; if (!x || !$("card").open) return;
   const [no, where] = has(x.i) ? ["", ""] : whereNow(x);
-  $("cardbody").innerHTML = `<h2>${typeIcon(x)}${esc(x.n)}${coop(x)}</h2><small>${esc([x.t, x.w, x.a].filter(Boolean).join(", "))}</small><p class="${has(x.i) ? "ok" : "loc no"}">${has(x.i) ? "You have it." : "You still need it."}</p><p>${linked(x.h, x.i)}</p>${where ? `<p class="loc ${no}">${esc(where)}</p>` : ""}${full(x)}`;
+  $("cardbody").innerHTML = `<h2>${typeIcon(x)}${esc(x.n)}${coop(x)}</h2><small>${esc([x.t, x.w, x.a].filter(Boolean).join(", "))}</small><p class="${has(x.i) ? "ok" : "loc no"}">${has(x.i) ? "You have it." : "You still need it."}</p>${tags(x)}<p>${linked(x.h, x.i)}</p>${where ? `<p class="loc ${no}">${esc(where)}</p>` : ""}${full(x)}`;
   $("cardpin").hidden = has(x.i) && !lacked(x.i); $("cardpin").dataset.pin = x.i; $("cardpin").textContent = pinned(x.i) ? "Unpin" : "Pin";
   $("cardback").hidden = trail.length < 2;
 }
@@ -230,7 +240,7 @@ function take(state, at) {
   moved = false; draw(); keep("save"); if (tidy) keep("marks");
   Host.party?.refresh();
 }
-let found = null, lastKey = "", busy = null, timer = 0, moved = false;     // moved: another save folder was just chosen
+let found = null, lastKey = "", busy = null, timer = 0, moved = false, ready = false;     // moved: another save folder was just chosen, ready: the app holds a save it read
 /** One look at the save folder. Reads it when it changed, or always when forced. */
 async function look(force) {
   const now = await Saves.find(Host.pc, mem("path"));
@@ -239,7 +249,7 @@ async function look(force) {
   if (force || now.key !== lastKey) {
     if (force) say("Reading your save."); else await wait(1200);              // the game writes its files in steps
     for (let n = 0; ; n++) {
-      try { found = await Saves.find(Host.pc, mem("path")); take(await Host.read(found), found.at); lastKey = found.key; break; }
+      try { found = await Saves.find(Host.pc, mem("path")); const read = await Host.read(found); ready = true; take(read, found.at); lastKey = found.key; break; }
       catch (e) { if (n === 3) throw e; await wait(1200); }
     }
   }
@@ -333,7 +343,7 @@ async function restore(n) {
 }
 
 // ---------- buttons ----------
-document.querySelector("nav").onclick = e => { const t = e.target.dataset.tab; if (t) { set({ tab: t, world: "", area: "" }); if (t === "backups") drawBackups(); } };
+document.querySelector("nav").onclick = e => { const t = e.target.dataset.tab; if (t) { set({ tab: t, world: "", area: "", ...(view.need.startsWith("has:") && ["grab", "atlas"].includes(t) ? { need: "" } : {}) }); if (t === "backups") drawBackups(); } };
 $("freshno").onclick = () => $("fresh").hidden = true;
 $("roll").onclick = e => { if (!e.target.dataset.r) return; set({ roll: e.target.dataset.r === mapOwner().activeRoll ? "" : e.target.dataset.r, world: "", area: "" }); Host.party?.refresh(); };
 $("who").onchange = e => { marks.who = +e.target.value; view.roll = ""; $("fresh").hidden = true; refresh(); draw(); keep("marks"); Host.party?.refresh(); };
@@ -395,7 +405,8 @@ function icon() {
   return c.toDataURL("image/png");
 }
 (async () => {
-  try { [items, extras] = await Promise.all(["items.json", "extras.json"].map(async f => (await fetch(f)).json())); }
+  let numbers, guide;
+  try { [items, extras, numbers, guide] = await Promise.all(["items.json", "extras.json", "stats.json", "guide.json"].map(async f => (await fetch(f)).json())); }
   catch { $("count").textContent = "Items did not load"; return say("Reload the page to try again."); }
   for (const x of extras) x.extra = true;
   for (const x of [...items, ...extras]) { byId[x.i] = x; x.find = [x.n, x.t, x.w, x.a, x.h, x.f, x.e].filter(Boolean).join(" ").toLowerCase(); }
@@ -404,9 +415,10 @@ function icon() {
   for (const x of extras) if (x.n.split(" ").some(w => Object.hasOwn(nameId, w))) nameId[x.n] ??= x.i;     // "Fortune Hunter" is a skill, not the Hunter
   names = new RegExp(`(?<![\\w'’-]|Restless |Cinderclad |big )(${Object.keys(nameId).sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\w-])`, "g");
   $("card").onclose = () => { trail = []; };
+  Stats.take(numbers); Guide.take(guide);
   $("q").value = view.q; Builds.tidy(); refresh(); draw();
   Host.doc("state/marks", d => { marks = { hand: {}, builds: {}, pins: [], gpins: [], who: -1, ...d }; Builds.tidy(); refresh(); draw(); }).then(d => marksDoc = d).catch(() => {});
   Host.doc("state/saves", d => { if (d.state && d.at > (save?.at || 0)) { save = d; refresh(); draw(); } }).then(d => saveDoc = d).catch(() => {});
   const how = await Host.start(icon).catch(() => "web");
-  offer(how); if (how === "ready") { watch(true); } drawBackups(); draw(); Builds.start(); Atlas.start(); Host.updates?.start(); Host.party?.start();
+  offer(how); if (how === "ready") { watch(true); } drawBackups(); draw(); Builds.start(); Stats.start(); Atlas.start(); Guide.start(); Host.updates?.start(); Host.party?.start();
 })();

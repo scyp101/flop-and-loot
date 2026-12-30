@@ -25,7 +25,7 @@ internal class MainForm : SeamlessForm
     public MainForm()
     {
         _updater = new Updater(new HttpClient { Timeout = TimeSpan.FromMinutes(10) }, _version);
-        Text = "Flop & Loot";
+        Text = Settings.Title;
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         MinimumSize = new Size(720, 520);
         PlaceWindow();
@@ -75,7 +75,13 @@ internal class MainForm : SeamlessForm
         web.Settings.IsStatusBarEnabled = false;
         try { web.Settings.IsNonClientRegionSupportEnabled = true; }          // lets the page header drag the window
         catch (NotImplementedException) { }                                   // WebView2 Runtime from before 2024: everything else still works
-        web.SetVirtualHostNameToFolderMapping(PageHost, Path.Combine(AppFolder, "wwwroot"), CoreWebView2HostResourceAccessKind.Deny);
+        string page = Path.Combine(AppFolder, "wwwroot");
+#if DEBUG
+        string source = Path.GetFullPath(Path.Combine(AppFolder, "../../../wwwroot"));      // the page in the source folder: F5 shows a change
+        if (Directory.Exists(source)) page = source;
+        await web.AddScriptToExecuteOnDocumentCreatedAsync("addEventListener('DOMContentLoaded', () => document.querySelector('h1')?.append(' Dev'))");
+#endif
+        web.SetVirtualHostNameToFolderMapping(PageHost, page, CoreWebView2HostResourceAccessKind.Deny);
         web.NewWindowRequested += (_, e) => { e.Handled = true; OpenLink(e.Uri); };
         web.NavigationStarting += (_, e) =>
         {

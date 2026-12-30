@@ -1,7 +1,8 @@
 "use strict";
 // Builds: loadouts with one slot per piece of gear, filled by hand or from a toolkit CSV file.
 // The files come from a website, so every value is checked against the item list and nothing else is kept.
-// A build is { slots: { slot: item id }, traits: { item id: level }, more: [item id] }. "more" holds wanted items that have no free slot.
+// A build is { slots: { slot: item id }, traits: { item id: level }, more: [item id], lv: { slot: level } }. "more" holds wanted items that
+// have no free slot. "lv" holds the levels of fragments and prism bonuses that are not at their highest.
 const Builds = (() => {
   const say = t => $("bdsay").textContent = t, MAX = 60, POINTS = 110;
   const TYPES = {
@@ -42,7 +43,10 @@ const Builds = (() => {
     for (const g of [CONC, CONS]) { const l = g.map(k => b.slots[k]).filter(Boolean); g.forEach((k, n) => { if (l[n]) b.slots[k] = l[n]; else delete b.slots[k]; }); }
     for (const n of [1, 2]) { const a = b.slots[`arch${n}`], k = `skill${n}`; if (a && b.slots[k] && !skillOf(byId[b.slots[k]], a)) delete b.slots[k]; }
     for (const w of ["long", "hand"]) if (builtIn(b.slots[w])) delete b.slots[`${w}mod`];
+    for (const k in b.lv || {}) if (!b.slots[k]) delete b.lv[k];
   }
+  /** Slots without an item. Concoctions and consumables have no fixed number, and a built-in mod fills its slot. */
+  const vacant = b => Object.keys(S).filter(k => !b.slots[k] && !/^con[cs]\d/.test(k) && !(/^(long|hand)mod$/.test(k) && builtIn(b.slots[k.slice(0, 4)]))).length;
   const empty = () => ({ slots: {}, traits: {}, more: [] });
   const ORDER = ["Archetype", "Long gun", "Melee", "Handgun"];
   const filled = list => { const b = empty(); for (const { x, level } of [...list].sort((p, q) => (ORDER.indexOf(q.x.t) >= 0) - (ORDER.indexOf(p.x.t) >= 0))) add(b, x, level); neat(b); return b; };
@@ -53,6 +57,7 @@ const Builds = (() => {
       const c = marks.builds[n] = { slots: {}, traits: {}, more: (b?.more || []).filter(i => byId[i]) };
       for (const k in b?.slots || {}) if (S[k] && byId[b.slots[k]]) c.slots[k] = b.slots[k];
       for (const i in b?.traits || {}) if (byId[i]?.t === "Trait") c.traits[i] = Math.min(10, Math.max(1, b.traits[i] | 0));
+      for (const k in b?.lv || {}) if (Stats.levelled(k) && c.slots[k] && b.lv[k] >= 1) (c.lv ||= {})[k] = Math.min(Stats.most(k), b.lv[k] | 0);
     }
   }
   const idsOf = b => [...new Set([...Object.keys(S).map(k => b.slots[k]).filter(Boolean), ...Object.keys(b.traits), ...b.more])];
@@ -111,6 +116,25 @@ const Builds = (() => {
     }
     save(); say(done.join(" "));
   }
+  // ---------- loadouts in the save ----------
+  /** A build from a loadout. Trait points in the save leave out what the archetypes give, so those are added. */
+  function fromSave(gear) {
+    const b = empty(); let w = "";
+    for (const g of gear) {
+      const x = byId[g.id.replace(/^Archetype_/, "Engram_")] || (g.name && byName().get(plain(g.name))?.find(x => /^Prism (fusion|legendary)$/.test(x.t))); if (!x || g.id.startsWith("Engram_")) continue;
+      if (g.name && x.t !== "Prism legendary") { const k = BONUSES.find(k => !b.slots[k]); if (k) { b.slots[k] = x.i; if (g.level < Stats.most(k)) (b.lv ||= {})[k] = Math.max(1, g.level); } continue; }
+      if (x.t === "Trait") { if (g.level > 0) b.traits[x.i] = Math.min(10, g.level); continue; }
+      w = { "Long gun": "long", "Handgun": "hand", "Melee": "melee" }[x.t] || w;
+      if (x.t === "Mutator" && w) { b.slots[`${w}mut`] = x.i; continue; } if (x.t === "Weapon mod" && w && w !== "melee") { b.slots[`${w}mod`] = x.i; continue; }
+      const before = new Set(Object.keys(b.slots)); add(b, x);
+      const k = Object.keys(b.slots).find(k => !before.has(k)); if (k && Stats.levelled(k) && g.level < Stats.most(k)) (b.lv ||= {})[k] = Math.max(1, g.level);
+    }
+    const arch = Stats.data.arch, first = arch[b.slots.arch1];
+    for (const [i, n] of Object.entries(first?.core || {})) b.traits[i] = Math.min(10, (b.traits[i] || 0) + n);
+    for (const k of ["arch1", "arch2"]) if (arch[b.slots[k]]) b.traits[arch[b.slots[k]].own] = 10;
+    b.more = []; neat(b); return b;
+  }
+  const loadouts = () => who()?.loadouts || [], archs = b => ["arch1", "arch2"].map(k => byId[b.slots[k]]?.n).filter(Boolean).join(", ");
   const nameIt = old => new Promise(done => {
     let name = null; $("namedtext").value = old; $("namedtext").setCustomValidity(""); $("named").showModal(); $("namedtext").select();
     $("namedno").onclick = () => $("named").close(); $("named").onclose = () => { if (!$("named").open) done(name); };
@@ -123,24 +147,39 @@ const Builds = (() => {
   });
 
   // ---------- choosing an item for one slot ----------
-  let slot = null, kind = "";                                                 // slot: the open one, or "trait"
+  let slot = null, kind = "", keys = new Set();                              // keys: chosen filter words. slot: the open one, or "trait"
   const label = key => key === "trait" ? "trait" : { bonus: "prism bonus" }[key.replace(/\d$/, "")] || S[key].toLowerCase().replace("prism legendary", "legendary bonus");
   const a = t => /^[aeiou]/.test(t) ? `an ${t}` : /^(gloves|leg armor|torso armor)$/.test(t) ? t : `a ${t}`;
-  function openPicker(key) { slot = key; kind = ""; $("pickq").value = ""; drawPicker(); $("picker").showModal(); $("pickq").focus(); $("pickrows").scrollTop = 0; }
+  function openPicker(key) { slot = key; kind = ""; keys.clear(); $("pickq").value = ""; drawPicker(); $("picker").showModal(); $("pickq").focus(); $("pickrows").scrollTop = 0; }
   function drawPicker() {
     const b = now(), words = $("pickq").value.toLowerCase().split(/\s+/).filter(Boolean), isTrait = slot === "trait", picked = isTrait ? "" : b.slots[slot];
     const named = x => words.every(w => x.n.toLowerCase().includes(w));         // names that match go above texts that match
-    const list = [...items, ...extras].filter(x => (isTrait ? x.t === "Trait" && !b.traits[x.i] : fitsIn(b, slot, x)) && (!kind || has(x.i) === (kind === "yes")) && words.every(w => x.find.includes(w))).sort((p, q) => named(q) - named(p) || p.n.localeCompare(q.n));
+    const pool = [...items, ...extras].filter(x => isTrait ? x.t === "Trait" && !b.traits[x.i] : fitsIn(b, slot, x));
+    const list = pool.filter(x => [...keys].every(k => keysOf(x).has(k)) && (!kind || has(x.i) === (kind === "yes")) && words.every(w => x.find.includes(w))).sort((p, q) => named(q) - named(p) || p.n.localeCompare(q.n));
     $("pickh").textContent = `Choose ${a(label(slot))}`; $("pickclear").hidden = !picked;
+    const counts = [...KEYS.map(([k]) => k), SPECIAL].map(k => [k, pool.filter(x => keysOf(x).has(k)).length, list.filter(x => keysOf(x).has(k)).length]).filter(([, n]) => n);
+    $("pickkeys").innerHTML = /^arch/.test(slot) || counts.length < 2 ? "" : counts.map(([k, , n]) => `<button class="chip" data-key="${esc(k)}" aria-pressed="${keys.has(k)}"${n || keys.has(k) ? "" : " disabled"}>${esc(k)} <small>${n}</small></button>`).join("") + (keys.size ? '<button class="link" id="pickall">Clear keywords</button>' : "");
+    const lv = !isTrait && picked && Stats.levelled(slot); $("picklv").hidden = !lv;
+    if (lv) { $("picklv").firstElementChild.textContent = `Level of ${byId[picked].n} (1 to ${Stats.most(slot)})`; const f = $("picklv").lastElementChild; f.max = Stats.most(slot); if (document.activeElement !== f) f.value = Stats.levelOf(b, slot); }
     for (const s of $("pickshow").children) s.setAttribute("aria-pressed", s.dataset.v === kind);
     $("pickrows").innerHTML = list.map(x => `<button class="opt" data-pick="${esc(x.i)}" aria-pressed="${x.i === picked}">${Icons(x.t)}<span><b>${esc(x.n)}</b>${x.t !== S[slot] && !isTrait ? `<small>${esc(x.t)}</small>` : ""}<small>${esc(x.e || x.h)}</small></span>${state(x)}</button>`).join("") || `<p class="note">Nothing matches.</p>`;
   }
   const state = x => has(x.i) ? '<em class="yes">Have</em>' : '<em class="no">Need</em>';
 
+  // ---------- the game's own filter words ----------
+  const KEYS = Object.entries({
+    "All Damage": /\ball damage\b/i, "Ranged": /ranged|ammo|magazine|reload|firearm|projectile|(weapon|gradually reduces) spread|recoil|\bheat\b|ideal range|falloff|charge weapon/i, "Fire Rate / Firearm Charge": /fire rate|(charge|charging) (time|speed)|charge weapon/i, "Melee": /melee|unarmed/i,
+    "Mod": /\bmods?\b/i, "Skill": /\bskills?\b/i, "Elemental": /elemental|acid|burning|\bfire (damage|resistance)|shock|overload|corro/i, "Status Effects": /status|bleed|burning|overload|corroded|\bcurse\b|root rot|suppression/i,
+    "Critical Chance": /crit(ical)?( hit)? chance|cannot critical hit/i, "Critical Damage": /crit(ical)? damage/i, "Weakspot": /weakspot/i, "Defense": /damage reduction|bulwark|resistance|armor|incoming damage|damage taken|stagger level/i, "Shield": /shield/i,
+    "Dodge": /dodg|evad|evasion|invulnerab/i, "Relic": /relic/i, "Health": /\bhealth\b|healing/i, "Stamina": /stamina/i, "Grey Health": /gr[ea]y health/i, "Lifesteal": /lifesteal/i, "Summon": /summon|minion/i, "AOE / Aura Size": /\baoe\b|aura/i, "Movement Speed": /movement speed|haste/i,
+  });
+  const SPECIAL = "Special Effects", WORDS = /\b(BULWARK|HASTE|SLOW|EXPOSED|STONESKIN|CURSED?|OPPORTUNITY|FLYWEIGHT|MARKED)\b/;
+  const keysOf = (memo => x => { if (!memo.has(x)) { const t = `${x.n} ${x.e || ""}`, l = KEYS.filter(([, r]) => r.test(t)).map(([k]) => k); if (!l.length || WORDS.test(t)) l.push(SPECIAL); memo.set(x, new Set(l)); } return memo.get(x); })(new WeakMap());
+
   // ---------- drawing ----------
   function tile(key) {
     const i = now().slots[key], x = i && byId[i];
-    return x ? `<button class="tile ${has(i) ? "has" : "lacks"}" data-slot="${key}" title="${esc(x.n)}: change">${Icons(x.t)}<b>${esc(x.n)}</b>${state(x)}</button>`
+    return x ? `<button class="tile ${has(i) ? "has" : "lacks"}" data-slot="${key}" title="${esc(x.n)}: change">${Icons(x.t)}<b>${esc(x.n)}</b>${now().lv?.[key] ? `<small>Level ${now().lv[key]}</small>` : ""}${state(x)}</button>`
       : `<button class="tile void" data-slot="${key}">${Icons(S[key] === "Prism bonus" ? "Relic fragment" : S[key])}<b>${esc(label(key)[0].toUpperCase() + label(key).slice(1))}</b><em>Choose</em></button>`;
   }
   const fixed = (x, why) => `<div class="tile fixed" title="${esc(x.e || "")}">${Icons(x.t)}<b>${esc(x.n)}</b><em>${why}</em></div>`;
@@ -160,24 +199,34 @@ const Builds = (() => {
     ids, tidy, load,
     toggle(n, i) { const b = marks.builds[n]; if (ids(n).includes(i)) remove(b, i); else { add(b, byId[i]); neat(b); } },
     draw() {
+      $("bsave").hidden = !loadouts().length;
       const n = current(); $("bone").hidden = !n; $("bnone").hidden = !!n;
       $("blds").innerHTML = sorted().map(k => { const l = all(k), g = count(l); return `<button class="meter" data-b="${esc(k)}" aria-pressed="${k === n}"><span><em>${esc(k)}</em><b>${g}/${l.length}</b></span><i><u style="width:${l.length ? 100 * g / l.length : 0}%"></u></i></button>`; }).join("");
       if (!n) return;
       const b = now(), list = all(n), need = list.filter(x => !has(x.i)), near = x => whereNow(x)[0] === "" && !x.extra;
       const unsaid = need.filter(x => /^Prism (fusion|legendary)$/.test(x.t)).length;
       $("btitle").textContent = n;
-      $("bcount").textContent = !list.length ? "This build is empty. Press a slot to fill it." : `You have ${list.length - need.length} of ${list.length}${need.length ? `, and need ${need.length}` : ". The build is complete"}.${unsaid ? ` The save does not list prism bonuses, so mark those ${unsaid} by hand once you have them.` : ""}`;
+      $("bcount").textContent = !list.length ? "This build is empty. Press a slot to fill it." : `You have ${list.length - need.length} of ${list.length}${[need.length && `need ${need.length}`, vacant(b) && `${vacant(b)} slot${vacant(b) === 1 ? " is" : "s are"} empty`].filter(Boolean).map((t, n, l) => (n === l.length - 1 ? ", and " : ", ") + t).join("") || ". The build is complete"}.${unsaid ? ` The save does not list prism bonuses, so mark those ${unsaid} by hand once you have them.` : ""}`;
       $("bpin").hidden = !need.length; $("bpin").disabled = !need.some(x => !pinned(x.i));
       const perk = perkOf(b.slots.arch1);
       $("bslots").innerHTML = box("First archetype", tile("arch1") + tile("skill1") + (perk ? fixed(perk, "Prime perk") : "")) + box("Second archetype", tile("arch2") + tile("skill2"))
         + gun("long", "Long gun") + gun("melee", "Melee") + gun("hand", "Handgun")
         + box("Armor", ["helmet", "torso", "legs", "gloves"].map(tile).join("")) + box("Amulet and rings", ["amulet", ...RINGS].map(tile).join("")) + box("Relic", ["relic", ...FRAGMENTS].map(tile).join(""))
         + box("Prism", ["prism", ...BONUSES, "legendary"].map(tile).join("")) + box("Concoctions", growing(CONC)) + box("Consumables", growing(CONS)) + traits();
+      $("bstats").innerHTML = Stats.draw(b);
       $("brows").innerHTML = part("build:open", "You need, in your current maps", need.filter(near)) + part("build:later", "You need, not in your current maps", need.filter(x => !near(x))) + part("build:have", "You have", list.filter(x => has(x.i)));
     },
     start() {
       $("bfile").onchange = e => { const f = [...e.target.files]; e.target.value = ""; load(f); };
       $("bnew").onclick = async () => { const n = await nameIt(""); if (n) { marks.builds[n] = empty(); view.pick = n; say(""); save(); } };
+      $("bsave").onclick = () => { $("loadrows").innerHTML = loadouts().map((g, n) => { const b = fromSave(g); return `<button class="opt" data-load="${n}">${Icons("Archetype")}<span><b>Loadout ${n + 1}: ${esc(archs(b) || "no archetype")}</b><small>${esc(["long", "hand", "melee", "amulet"].map(k => byId[b.slots[k]]?.n).filter(Boolean).join(", "))}</small></span></button>`; }).join(""); $("loads").showModal(); };
+      $("loadno").onclick = () => $("loads").close();
+      $("loadrows").onclick = async e => {
+        const n = e.target.closest("[data-load]")?.dataset.load; if (n === undefined) return; $("loads").close();
+        const b = fromSave(loadouts()[n]), name = `Loadout ${+n + 1} / ${archs(b)}`.slice(0, MAX);
+        if (own(name) && !await ask("Replace this build?", `<p>You already have <b>${esc(name)}</b>. The loadout takes its place.</p>`, "Replace")) return;
+        marks.builds[name] = b; view.pick = name; save(); say(`Filled from your save: ${name}.`);
+      };
       $("bren").onclick = async () => {
         const old = current(), n = await nameIt(old); if (!n || n === old) return;
         marks.builds[n] = marks.builds[old]; delete marks.builds[old]; view.pick = n; if (view.build === old) view.build = n; save();
@@ -195,8 +244,10 @@ const Builds = (() => {
         if (v < 1) delete traits[t]; else traits[t] = Math.min(10, v);
         save(); $("bslots").querySelector(`[data-t="${CSS.escape(t)}"][data-level="${d}"]:not(:disabled)`)?.focus({ preventScroll: true });
       };
+      $("pickkeys").onclick = e => { const b = e.target.closest("button"), k = b?.dataset.key; if (!b) return; if (!k) keys.clear(); else if (!keys.delete(k)) keys.add(k); drawPicker(); $("pickrows").scrollTop = 0; (k ? $("pickkeys").querySelector(`[data-key="${CSS.escape(k)}"]`) : $("pickq"))?.focus(); };
+      $("picklv").lastElementChild.onchange = e => { const b = now(), top = Stats.most(slot), v = Math.min(top, Math.max(1, Math.round(+e.target.value) || top)); e.target.value = v; b.lv ||= {}; if (v === top) delete b.lv[slot]; else b.lv[slot] = v; save(); };
       $("pickq").oninput = drawPicker; $("pickshow").onclick = e => { if (e.target.dataset.v !== undefined) { kind = e.target.dataset.v; drawPicker(); } };
-      const put = i => { const b = now(); if (slot === "trait") b.traits[i] = 10; else if (i) b.slots[slot] = i; else delete b.slots[slot]; neat(b); say(""); $("picker").close(); save(); $("bslots").querySelector(`[data-slot="${slot}"]`)?.focus({ preventScroll: true }); };
+      const put = i => { const b = now(); if (slot === "trait") b.traits[i] = 10; else { if (b.lv && b.slots[slot] !== i) delete b.lv[slot]; if (i) b.slots[slot] = i; else delete b.slots[slot]; } neat(b); say(""); $("picker").close(); save(); $("bslots").querySelector(`[data-slot="${slot}"]`)?.focus({ preventScroll: true }); };
       $("pickrows").onclick = e => { const b = e.target.closest("[data-pick]"); if (b) put(b.dataset.pick); };
       $("pickclear").onclick = () => put(null); $("pickno").onclick = () => $("picker").close();
       $("brows").addEventListener("click", e => { const i = e.target.closest("[data-gone]")?.dataset.gone; if (i) { remove(now(), i); say(`Taken out: ${byId[i].n}.`); save(); } });

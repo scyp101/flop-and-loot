@@ -8,10 +8,11 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>FlopAndLoot</AssemblyName>
+    <AssemblyName Condition="'$(Configuration)' == 'Debug'">FlopAndLootDev</AssemblyName>
     <RootNamespace>FlopAndLoot</RootNamespace>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>Flop &amp; Loot</Product>
     <Company>scyp101</Company>
     <Copyright>Copyright (c) 2026 scyp101</Copyright>

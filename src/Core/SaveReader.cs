@@ -1,6 +1,7 @@
 using lib.remnant2.analyzer;
 using lib.remnant2.analyzer.Enums;
 using lib.remnant2.analyzer.Model;
+using lib.remnant2.analyzer.Model.Prism;
 using lib.remnant2.saves.Model;
 using lib.remnant2.saves.Model.Properties;
 
@@ -122,7 +123,31 @@ public static class SaveReader
         if (c.Save.Adventure != null) rolls.Add(ReadRoll("Adventure", c.Save.Adventure));
         string name = string.Join(" / ", new[] { c.Profile.Archetype, c.Profile.SecondaryArchetype }.Where(x => !string.IsNullOrEmpty(x)));
         return new CharacterState(name.Length == 0 ? $"Character {c.Index + 1}" : name, c.Profile.IsHardcore, obtained, levels, Requirements.Has(c), Requirements.Progress(c),
-            c.ActiveWorldSlot == WorldSlot.Adventure ? "Adventure" : "Campaign", rolls, c.Index);
+            c.ActiveWorldSlot == WorldSlot.Adventure ? "Adventure" : "Campaign", rolls, c.Index, Loadouts(c.Profile));
+    }
+
+    /// <summary>The loadouts saved in the game. They keep the level a fragment had back then, so its level comes from the inventory.</summary>
+    private static List<List<Gear>> Loadouts(Profile profile)
+    {
+        List<List<Gear>> all = [];
+        foreach (List<LoadoutRecord> loadout in profile.Loadouts ?? [])
+        {
+            List<Gear> gear = [];
+            foreach (LoadoutRecord part in loadout)
+            {
+                if (string.IsNullOrEmpty(part.Id) || !IdByClass.Value.TryGetValue(ClassName(part.Id), out string? id)) continue;
+                int level = id.StartsWith("RelicFragment_") ? profile.Inventory.Where(x => ClassName(x.ProfileId) == ClassName(part.Id)).Max(x => (int?)x.Level) ?? part.Level : part.Level;
+                gear.Add(new Gear(id, level));
+                if (profile.Prisms.FirstOrDefault(x => ClassName(x.Item.ProfileId) == ClassName(part.Id)) is { } prism)
+                    foreach (PrismSlot slot in prism.Slots)
+                    {
+                        try { gear.Add(new Gear(slot.LootItem.As<PrismSlotLootItem>()?.Fragment ?? slot.LootItem.Id, slot.Level, slot.LootItem.Name)); }
+                        catch (InvalidOperationException) { }                 // a bonus that is newer than the item list
+                    }
+            }
+            if (gear.Count > 0) all.Add(gear);
+        }
+        return all;
     }
 
     private static RollState ReadRoll(string mode, RolledWorld world)

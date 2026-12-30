@@ -7,8 +7,11 @@ namespace FlopAndLoot.Core;
 public record SaveState(DateTime SavedAt, int ActiveCharacter, List<CharacterState> Characters, List<int> Unread);
 
 /// <summary>Has lists what matters for requirements, Progress the count of finished biomes: see <see cref="Requirements"/>.
-/// Slot is the place in the game's character list, from 0.</summary>
-public record CharacterState(string Name, bool Hardcore, List<string> Obtained, Dictionary<string, int> Levels, List<string> Has, Dictionary<string, int> Progress, string ActiveRoll, List<RollState> Rolls, int Slot = 0);
+/// Slot is the place in the game's character list, from 0. Loadouts are the ones saved in the game, and never go into a party file.</summary>
+public record CharacterState(string Name, bool Hardcore, List<string> Obtained, Dictionary<string, int> Levels, List<string> Has, Dictionary<string, int> Progress, string ActiveRoll, List<RollState> Rolls, int Slot = 0, List<List<Gear>>? Loadouts = null);
+
+/// <summary>One piece of a loadout with its level. Name is only set for what is inside the prism before it, where some parts have no id in the item list.</summary>
+public record Gear(string Id, int Level, string? Name = null);
 
 /// <summary>Something an item asks for that a player lacks: an item, a quest item or a challenge.</summary>
 public record Need(string Id, string Text);

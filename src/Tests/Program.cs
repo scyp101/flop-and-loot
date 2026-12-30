@@ -125,6 +125,8 @@ if (args.Length > 0)
     HashSet<string> wrong = s.Characters.SelectMany(c => c.Rolls.SelectMany(r => { var m = Requirements.Missing(r, c); return r.Drops.Where(d => ids.Contains(d.Item) && !d.Personal && d.State != "done" && d.Place != "Ready to craft" && (d.State == "blocked") != m.ContainsKey(d.Item)).Select(d => d.Item); })).ToHashSet();
     Check("the player's own list follows the same rules", wrong.Count == 0, string.Join(", ", wrong));
     Check("Any time items are the same on every map", lists.Distinct().Count() == 1 && lists[0].Length > 0);
+    Check("loadouts hold known items with a sane level", s.Characters.All(c => (c.Loadouts ?? []).All(l => l.Count > 0 && l.All(g => g.Id.Length > 0 && g.Level is >= 0 and <= 255))), $"{s.Characters.Sum(c => c.Loadouts?.Count ?? 0)} loadouts");
+    Check("loadouts never go into a party file", !with.ToJson().Contains("\"loadouts\":[") && PartyFile.Parse(with.ToJson()).Character.Loadouts == null && PartyFile.Parse(new PartyFile(PartyFile.KindName, 1, "A", DateTime.Now, s.Characters[0]).ToJson()).Character.Loadouts == null);
     Check("the map stays the same in a party file", JsonSerializer.Serialize(PartyFile.Parse(with.ToJson()).Character.Rolls.Select(x => x.Places)) == JsonSerializer.Serialize(s.Characters[0].Rolls.Select(x => x.Places)));
     Check("party file without map", without.Character.Rolls.Count == 0 && without.Character.Obtained.SequenceEqual(with.Character.Obtained) && without.FileName(5).Contains("items only"));
     foreach (CharacterState c in s.Characters)

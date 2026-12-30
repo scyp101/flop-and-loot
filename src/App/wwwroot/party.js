@@ -11,11 +11,11 @@ Host.party = (() => {
     group.partners = files.map(f => ({ ...f, owned: new Set(f.character.obtained) }));
     if (view.map && !partner(view.map)?.character.rolls.length) Object.assign(view, { map: "", roll: "" });   // gone, or sent without a map
     if (files.length) marks.gpins = marks.gpins.filter(lacked);
-    if (view.need && view.need !== "me:" && !partner(view.need)) view.need = "";
+    const need = view.need.replace(/^has:/, ""); if (need && need !== "me:" && !partner(need)) view.need = "";
   }
   /** Asks the app what each player cannot get yet on the shown map. */
   async function refresh() {
-    if (!who()) return draw();
+    if (!who() || !ready) return draw();                                      // asked again once the save is read
     const now = ++turn;
     try {
       const r = await call("partyBlocked", view.map, roll().mode, String(chars().indexOf(who())));
@@ -46,9 +46,10 @@ Host.party = (() => {
 
   function drawTab() {
     const list = group.partners;
-    $("map").hidden = !list.length; $("need").hidden = !list.length || !["grab", "atlas"].includes(view.tab);
+    $("map").hidden = !list.length; $("need").hidden = !list.length || !["grab", "atlas", "all", "extras"].includes(view.tab);
+    const lists = ["all", "extras"].includes(view.tab);
     $("map").innerHTML = [["", "My map"], ...list.filter(p => p.character.rolls.length).map(p => [p.player, `${p.player}'s map`])].map(([v, t]) => `<option value="${esc(v)}"${v === view.map ? " selected" : ""}>${esc(t)}</option>`).join("");
-    $("need").innerHTML = [["", "Needed by anyone"], ["me:", `Needed by ${group.me}`], ...list.map(p => [p.player, `Needed by ${p.player}`])].map(([v, t]) => `<option value="${esc(v)}"${v === view.need ? " selected" : ""}>${esc(t)}</option>`).join("");
+    $("need").innerHTML = [["", lists ? "All players" : "Needed by anyone"], ["me:", `Needed by ${group.me}`], ...list.map(p => [p.player, `Needed by ${p.player}`]), ...(lists ? [["has:me:", `${group.me} ${group.me === "You" ? "have" : "has"} it`], ...list.map(p => [`has:${p.player}`, `${p.player} has it`])] : [])].map(([v, t]) => `<option value="${esc(v)}"${v === view.need ? " selected" : ""}>${esc(t)}</option>`).join("");
     $("pname").textContent = myName();
     $("pload").classList.toggle("off", list.length >= 2);
     $("plist").innerHTML = `<div class="bk"><span><b>${list.length ? `<i class="dot ${color("")}"></i>` : ""}${esc(group.me)}</b> (you)<small>${esc(who() ? `Character ${charName(who())}` : "No save loaded")}, ${count(items)} of ${items.length} items</small></span></div>` +

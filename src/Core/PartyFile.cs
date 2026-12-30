@@ -18,7 +18,7 @@ public record PartyFile(string Kind, int Format, string Player, DateTime SavedAt
     private static readonly HashSet<string> Ids = ItemDb.Db.Select(x => x["Id"]).ToHashSet();
 
     public static PartyFile Create(string player, SaveState state, int character, bool maps) =>
-        new(KindName, CurrentFormat, CleanName(player), state.SavedAt, maps ? state.Characters[character] : state.Characters[character] with { Rolls = [] });
+        new(KindName, CurrentFormat, CleanName(player), state.SavedAt, state.Characters[character] with { Loadouts = null, Rolls = maps ? state.Characters[character].Rolls : [] });
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 

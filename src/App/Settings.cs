@@ -5,7 +5,13 @@ namespace FlopAndLoot;
 /// <summary>What the app itself has to remember. The page keeps its own settings.</summary>
 internal class Settings
 {
-    public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FlopAndLoot");
+    // A debug build has its own name and settings, so it can run next to an installed copy.
+#if DEBUG
+    public const string Name = "FlopAndLootDev", Title = "Flop & Loot Dev";
+#else
+    public const string Name = "FlopAndLoot", Title = "Flop & Loot";
+#endif
+    public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Name);
     private static readonly string FilePath = Path.Combine(Home, "settings.json");
 
     public bool AutoUpdate { get; set; }

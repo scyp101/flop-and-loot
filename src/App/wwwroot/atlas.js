@@ -2,7 +2,7 @@
 // The map: every area of the shown campaign or adventure and how the areas connect. Off until the player turns it on, since it gives the roll away.
 // The save knows which areas touch, not how an area looks inside, so this is a map of areas and not of rooms.
 const Atlas = (() => {
-  const LAYERS = [["injectable", "Injectables and events", "injectable"], ["boss", "Bosses", "boss"], ["vendor", "Vendors", "vendor"], ["book", "Trait books and simulacrums", "book"], ["items", "Items to get", "Amulet"]];
+  const LAYERS = [["injectable", "Injectables and events", "injectable"], ["boss", "Bosses", "boss"], ["vendor", "Vendors and people", "vendor"], ["book", "Trait books and simulacrums", "book"], ["items", "Items to get", "Amulet"]];
   const KINDS = { injectable: ["Injectable", "injectable"], "overworld POI": ["Event", "injectable"], boss: ["World boss", "boss"], miniboss: ["Boss", "boss"] };
   const NAMES = 6;                                                            // items named on an area before the rest is a number
   let chosen = null;                                                          // the area whose details are open
@@ -47,6 +47,7 @@ const Atlas = (() => {
   const spots = (p, on) => [
     ...p.spots.filter(s => KINDS[s.type] && on[KINDS[s.type][1]]).map(s => line(s.type, KINDS[s.type][0], s.name, done(p, s))),
     ...(on.vendor ? p.vendors.filter(v => p.name !== "Ward 13" && v !== "Blood Moon Altar").map(v => line("vendor", "Vendor", v)) : []),
+    ...(on.vendor && p.name !== "Ward 13" ? Guide.people(p.name).map(v => line("person", "Person", v.n)) : []),
     ...(on.vendor && p.bloodMoon ? [line("moon", "Blood Moon", "Blood Moon Altar")] : []),
     ...(on.book && p.book ? [line("book", "Trait book", "Trait book", p.book === "done")] : []),
     ...(on.book && p.simulacrum ? [line("simulacrum", "Simulacrum", "Simulacrum", p.simulacrum === "done")] : []),
@@ -60,7 +61,7 @@ const Atlas = (() => {
     const { home, path } = wayTo(list, next, p.name), get = wanted(p);
     const route = p.name === here() ? "" : path.length < 2 ? home ? "" : `<p><b>Way there:</b> travel to ${esc(p.world)} with a world stone. This is its first area.</p>`
       : `<p><b>Way there:</b> ${home ? "from where you are" : `travel to ${esc(p.world)} with a world stone, then start at ${esc(path[0])}`}: ${path.slice(1).map(esc).join(" &rsaquo; ")}. ${path.length === 2 ? "It is the next area." : `${path.length - 1} areas on.`}</p>`;
-    return `<div class="detail"><div class="dhead"><h3>${esc(p.name)}</h3><button class="gone" data-area="${esc(p.name)}" aria-label="Close" title="Close">&times;</button></div>${route}${p.stones.length ? `<p><b>World stones:</b> ${esc(p.stones.join(", "))}</p>` : ""}${view.atlas.items ? get.length ? get.map(entry).join("") : `<p class="none">Nothing to get here.</p>` : ""}</div>`;
+    return `<div class="detail"><div class="dhead"><h3>${esc(p.name)}</h3><button class="gone" data-area="${esc(p.name)}" aria-label="Close" title="Close">&times;</button></div>${Guide.about(p.name)}${route}${p.stones.length ? `<p><b>World stones:</b> ${esc(p.stones.join(", "))}</p>` : ""}${view.atlas.items ? get.length ? get.map(entry).join("") : `<p class="none">Nothing to get here.</p>` : ""}</div>`;
   }
   /** Draws the links once the areas have their places on the screen. */
   function links() {
