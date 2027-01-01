@@ -3,6 +3,7 @@ using lib.remnant2.analyzer.Enums;
 using lib.remnant2.analyzer.Model;
 using lib.remnant2.analyzer.Model.Prism;
 using lib.remnant2.saves.Model;
+using lib.remnant2.saves.Model.Parts;
 using lib.remnant2.saves.Model.Properties;
 
 namespace FlopAndLoot.Core;
@@ -112,18 +113,42 @@ public static class SaveReader
 
     private static CharacterState ReadCharacter(Character c)
     {
+        // Feeding a fragment to a prism takes it out of the bag, but the player did find it.
+        List<string> fed = c.Profile.Prisms.SelectMany(x => x.Feed).Select(x => FragmentId(x.LootItem)).OfType<string>().Distinct().ToList();
         List<string> obtained = c.Profile.Inventory
             .Select(x => IdByClass.Value.GetValueOrDefault(ClassName(x.ProfileId)))
-            .OfType<string>().Distinct().ToList();
-        Dictionary<string, int> levels = [];
+            .OfType<string>().Concat(fed).Distinct().ToList();
+        Dictionary<string, int> levels = [], fragments = [];
         foreach (InventoryItem item in c.Profile.Inventory)
-            if (IdByClass.Value.GetValueOrDefault(ClassName(item.ProfileId)) is { } id && id.StartsWith("Archetype_"))
-                levels[id] = item.Level ?? 0;
-        List<RollState> rolls = [ReadRoll("Campaign", c.Save.Campaign)];
-        if (c.Save.Adventure != null) rolls.Add(ReadRoll("Adventure", c.Save.Adventure));
+            if (IdByClass.Value.GetValueOrDefault(ClassName(item.ProfileId)) is { } id)
+            {
+                if (id.StartsWith("Archetype_")) levels[id] = item.Level ?? 0;
+                if (id.StartsWith("RelicFragment_")) fragments[id] = Math.Max(fragments.GetValueOrDefault(id), item.Level ?? 0);
+            }
+        List<RollState> rolls = [ReadRoll("Campaign", c.Save.Campaign, LitStones(c, "Quest_Campaign"))];
+        if (c.Save.Adventure != null) rolls.Add(ReadRoll("Adventure", c.Save.Adventure, LitStones(c, "Quest_AdventureMode")));
         string name = string.Join(" / ", new[] { c.Profile.Archetype, c.Profile.SecondaryArchetype }.Where(x => !string.IsNullOrEmpty(x)));
         return new CharacterState(name.Length == 0 ? $"Character {c.Index + 1}" : name, c.Profile.IsHardcore, obtained, levels, Requirements.Has(c), Requirements.Progress(c),
-            c.ActiveWorldSlot == WorldSlot.Adventure ? "Adventure" : "Campaign", rolls, c.Index, Loadouts(c.Profile));
+            c.ActiveWorldSlot == WorldSlot.Adventure ? "Adventure" : "Campaign", rolls, c.Index, Loadouts(c.Profile),
+            fragments, fed, c.Profile.Prisms.SelectMany(PrismGear).ToList(), Passed(c), Requirements.Unlocks(c), Worn(c.Profile),
+            c.Profile.Prisms.Where(x => IdByClass.Value.ContainsKey(ClassName(x.Item.ProfileId))).Select(x => Prisms.Read(x, IdByClass.Value[ClassName(x.Item.ProfileId)])).ToList(),
+            c.Save.ThaenFruit is { } t ? new Tree(t.GrowthStage, t.HasFruit, t.PickedCount, t.Timestamp) : null, Facts.Read(c, IdByClass.Value));
+    }
+
+    /// <summary>
+    /// The game counts for every random event how often it was not in a roll since it last came up. A high count seems to raise the chance,
+    /// but that is not certain. Only events that give an item of the list are kept.
+    /// </summary>
+    private static Dictionary<string, int> Passed(Character c)
+    {
+        Dictionary<string, int> events = [], items = [];
+        Property? count = c.WorldSaveFile?.SaveData.Objects.Select(x => x.Properties?.Lookup.GetValueOrDefault("QuestFailCount")).FirstOrDefault(x => x != null);
+        foreach ((object key, object value) in (count?.Value as MapProperty)?.Values ?? [])
+            if (value is int n && n > 0) events[$"{key}".Split('.')[^1]] = n;
+        foreach (Dictionary<string, string> item in ItemDb.Db)
+            if (events.TryGetValue(item.GetValueOrDefault("DropReference", ""), out int n) || events.TryGetValue("Quest_Event_" + item["Id"], out n))
+                items[item["Id"]] = n;
+        return items;
     }
 
     /// <summary>The loadouts saved in the game. They keep the level a fragment had back then, so its level comes from the inventory.</summary>
@@ -139,18 +164,71 @@ public static class SaveReader
                 int level = id.StartsWith("RelicFragment_") ? profile.Inventory.Where(x => ClassName(x.ProfileId) == ClassName(part.Id)).Max(x => (int?)x.Level) ?? part.Level : part.Level;
                 gear.Add(new Gear(id, level));
                 if (profile.Prisms.FirstOrDefault(x => ClassName(x.Item.ProfileId) == ClassName(part.Id)) is { } prism)
-                    foreach (PrismSlot slot in prism.Slots)
-                    {
-                        try { gear.Add(new Gear(slot.LootItem.As<PrismSlotLootItem>()?.Fragment ?? slot.LootItem.Id, slot.Level, slot.LootItem.Name)); }
-                        catch (InvalidOperationException) { }                 // a bonus that is newer than the item list
-                    }
+                    gear.AddRange(PrismGear(prism));
             }
             if (gear.Count > 0) all.Add(gear);
         }
         return all;
     }
 
-    private static RollState ReadRoll(string mode, RolledWorld world)
+    /// <summary>The gear worn right now, in the order of a saved loadout: a weapon comes before its mod and mutator. What sits on a piece of gear names that piece.</summary>
+    private static List<Gear> Worn(Profile profile)
+    {
+        List<Gear> gear = [];
+        void Add(InventoryItem item, string? id)
+        {
+            if (id == null) return;
+            gear.Add(new Gear(id, item.Level ?? 0));
+            if (profile.Prisms.FirstOrDefault(x => ClassName(x.Item.ProfileId) == ClassName(item.ProfileId)) is { } prism) gear.AddRange(PrismGear(prism));
+        }
+        foreach (InventoryItem item in profile.Inventory.Where(x => x.IsEquipped && (int)x.EquippedSlot != LastUsed).OrderBy(x => x.IsTrait).ThenBy(x => (int)x.EquippedSlot is >= 21 and <= 22 ? -1 : 0).ThenBy(x => (int)x.EquippedSlot))
+        {
+            string? id = IdByClass.Value.GetValueOrDefault(ClassName(item.ProfileId));
+            Add(item, id?.StartsWith("Engram_") == true ? "Archetype_" + id["Engram_".Length..] : id);
+            if (item.Id != null && !item.IsTrait)
+                foreach (InventoryItem on in profile.Inventory.Where(x => x.EquippedModItemId == item.Id)) Add(on, IdByClass.Value.GetValueOrDefault(ClassName(on.ProfileId)));
+        }
+        return gear;
+    }
+    private const int LastUsed = 16;                                          // the consumable used last, which is not worn
+
+    /// <summary>The World Stones a player has lit, as area and stone. Null when the save has them in a place we do not know.</summary>
+    private static HashSet<(string, string)>? LitStones(Character c, string quest)
+    {
+        IEnumerable<Actor> Actors(string key) => c.WorldSaveFile?.SaveData.Objects.FirstOrDefault(x => $"{x.KeySelector}".StartsWith(key) && x.Properties?.Contains("Blob") == true)
+            ?.Properties!["Blob"].Get<PersistenceContainer>().Actors.Select(x => x.Value) ?? [];
+        PropertyBag? roll = Actors("/Game/Maps/Main.Main:").LastOrDefault(x => $"{x}".StartsWith(quest))?.Archive.Objects[0].Properties;
+        if (roll?.Contains("ID") != true) return null;
+        HashSet<(string, string)> lit = [];
+        bool any = false;
+        foreach (Actor zone in Actors($"/Game/Quest_{roll["ID"].Get<int>()}_Container.").Concat(Actors("/Game/Quest_2_Container.")))   // 2 is Ward 13
+            if (zone.Archive.Objects[0] is { Name: "ZoneActor", Properties: { } area } && area.Contains("ZoneLinks") && area.Contains("Label"))
+                foreach (PropertyBag link in area["ZoneLinks"].Get<ArrayStructProperty>().Items.OfType<PropertyBag>())
+                    if (link["Type"].ToStringValue() == "EZoneLinkType::Waypoint" && link.Contains("IsActive"))
+                    {
+                        any = true;
+                        if (link["IsActive"].Get<byte>() != 0) lit.Add((area["Label"].ToStringValue()!, link["Label"].ToStringValue()!));
+                    }
+        return any ? lit : null;
+    }
+
+    /// <summary>The bonuses on one prism. One that is newer than the item list is left out.</summary>
+    private static List<Gear> PrismGear(PrismData prism)
+    {
+        List<Gear> gear = [];
+        foreach (PrismSlot slot in prism.Slots)
+            try { gear.Add(new Gear(slot.LootItem.As<PrismSlotLootItem>()?.Fragment ?? slot.LootItem.Id, slot.Level, slot.LootItem.Name)); }
+            catch (InvalidOperationException) { }
+        return gear;
+    }
+
+    private static string? FragmentId(LootItem? item)
+    {
+        try { return (item?.As<PrismSlotLootItem>()?.Fragment ?? item?.Id) is { } id && id.StartsWith("RelicFragment_") ? id : null; }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    private static RollState ReadRoll(string mode, RolledWorld world, HashSet<(string, string)>? lit)
     {
         List<Drop> drops = [];
         foreach (Zone zone in world.AllZones)
@@ -166,17 +244,31 @@ public static class SaveReader
         string? current = stone == null ? null : world.AllZones.SelectMany(x => x.Locations)
             .FirstOrDefault(x => x.Name == stone || x.WorldStones.Contains(stone))?.Name;
         return new RollState(mode, world.Difficulty, current, drops, Requirements.QuestItems(world), Requirements.Challenges(world),
-            world.Zones.Count(x => x is { Finished: false, CompletesBiome: true }), Places(world));
+            world.Zones.Count(x => x is { Finished: false, CompletesBiome: true }), Places(world, lit), Quests(world),
+            world.BloodMoon is { } m ? new Moon(m.CurrentChance, Ever(m.LastTriggeredTime), Ever(m.LastCheckTime)) : null, world.Playtime is { } played ? Math.Round(played.TotalHours, 1) : null);
+
+        static DateTime? Ever(DateTime x) => x.Year < 2000 ? null : x;
     }
 
     /// <summary>Every area in travel order. The parser writes "x2" behind a neighbor that has two ways in, which is no part of its name.</summary>
-    private static List<Place> Places(RolledWorld world) => world.AllZones.SelectMany(zone => zone.Locations.Select(x => new Place(
+    private static List<Place> Places(RolledWorld world, HashSet<(string, string)>? lit) => world.AllZones.SelectMany(zone => zone.Locations.Select(x => new Place(
         x.Name, x.World, zone.Story,
         x.Connections.Select(y => System.Text.RegularExpressions.Regex.Replace(y, @" x\d+$", "")).Distinct().ToList(),
         x.WorldStones,
         x.LootGroups.Where(y => Spot.Kinds.Contains(y.Type) && y.Name != null).Select(y => new Spot(y.Type, y.Name!)).Distinct().ToList(),
         x.Vendors,
-        Found(x.TraitBook, x.TraitBookLooted), Found(x.Simulacrum, x.SimulacrumLooted), x.Bloodmoon))).ToList();
+        Found(x.TraitBook, x.TraitBookLooted), Found(x.Simulacrum, x.SimulacrumLooted), x.Bloodmoon, lit == null ? null : x.WorldStones.Where(y => lit.Contains((x.Name, y))).Distinct().ToList()))).ToList();
+
+    private static List<QuestItem> Quests(RolledWorld world)
+    {
+        IEnumerable<QuestItem> held = world.QuestInventory.Select(x => new QuestItem(QuestName(x.ProfileId), "", "held"));
+        IEnumerable<QuestItem> placed = world.AllZones.SelectMany(x => x.Locations).SelectMany(x => x.LootedMarkers.Select(y => new QuestItem(QuestName(y.ProfileId), x.Name, y.IsLooted ? "done" : "open")));
+        return held.Concat(placed).Where(x => x.Name != "").Distinct().ToList();
+    }
+
+    private static readonly Lazy<Dictionary<string, string>> QuestNames = new(() => ItemDb.Db.Where(x => x["Id"].StartsWith("Quest_Item") && x.ContainsKey("ProfileId"))
+        .DistinctBy(x => ClassName(x["ProfileId"])).ToDictionary(x => ClassName(x["ProfileId"]), x => x.GetValueOrDefault("Name") ?? System.Text.RegularExpressions.Regex.Replace(x["Id"].Split('_')[^1], "(?<=[a-z])(?=[A-Z])", " ")));
+    private static string QuestName(string? profileId) => profileId == null ? "" : QuestNames.Value.GetValueOrDefault(ClassName(profileId), "");
 
     private static string Found(bool there, bool taken) => !there ? "" : taken ? "done" : "open";
 

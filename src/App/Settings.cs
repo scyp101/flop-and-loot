@@ -11,6 +11,12 @@ internal class Settings
 #else
     public const string Name = "FlopAndLoot", Title = "Flop & Loot";
 #endif
+    /// <summary>Where backups go unless the player picks a folder. Null for the usual place. Only a debug build can be told otherwise.</summary>
+#if DEBUG
+    public static readonly string? Backups = Environment.GetEnvironmentVariable("FLOP_AND_LOOT_BACKUPS");
+#else
+    public static readonly string? Backups = null;
+#endif
     public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Name);
     private static readonly string FilePath = Path.Combine(Home, "settings.json");
 
@@ -29,6 +35,6 @@ internal class Settings
     public void Save()
     {
         Directory.CreateDirectory(Home);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
+        Core.FileActions.WriteText(FilePath, JsonSerializer.Serialize(this));
     }
 }

@@ -20,14 +20,19 @@ const Host = (() => {
   el("wintheme").onclick = () => { const next = themed() ? "light" : "dark"; if ((next === "dark") === night.matches) delete root.dataset.theme; else root.dataset.theme = next; localStorage.setItem("r2c.theme", root.dataset.theme || ""); themed(); };
   night.addEventListener("change", themed); themed();
   // Only the part below the tabs scrolls, so the window buttons stay in reach. A new tab starts at its top.
-  document.querySelector("nav").addEventListener("click", () => el("page").scrollTop = 0); el("page").focus();
+  document.querySelector("nav").addEventListener("click", e => { if (e.target.dataset.tab) el("page").scrollTop = 0; }); el("page").focus();
 
   const pc = {};
   for (const op of ["readdir", "stat", "exists", "mkdir", "copyFile", "rename", "trash", "reveal", "gameRunning"]) pc[op] = (...a) => call(op, ...a.filter(x => typeof x === "string"));
   let info = null, found = null;
   return {
     pc, call,
-    async start() { return "ready"; },
+    async start() {
+      const { backups } = await call("about");                                // only a debug build has its own place for backups
+      if (backups) { if (!auto.root || auto.root === Saves.BACKUPS) auto.root = backups; Saves.BACKUPS = backups; }
+      return "ready";
+    },
+    saveText: (name, text) => call("saveText", name, text),
     read: save => call("read", save.dir),
     browse: from => call("browse", from),
     doc: async () => null,
@@ -35,7 +40,7 @@ const Host = (() => {
     updates: {
       async start() {
         info = await call("about");
-        el("uversion").textContent = `You have version ${info.version}.`;
+        el("uversion").textContent = `You have version ${info.version}. Named after the best move in the game.`;
         el("uauto").checked = info.autoUpdate; el("uautorow").hidden = !info.installed;
         if (!info.installed) el("uautonote").textContent = "The app goes online only when you press the button below. If there is a new version, it opens the download page on GitHub.";
         el("uauto").onchange = e => call("autoUpdate", String(e.target.checked)).catch(x => say(x.message));
@@ -50,7 +55,7 @@ const Host = (() => {
         el("ucheck").disabled = true; if (byHand) say("Checking GitHub.");
         try {
           found = await call("checkUpdate");
-          say(found ? `Version ${found.version} is out.` : "You have the newest version.");
+          say(found ? `Version ${found.version} is out.` : "Newest version. Brabus has nothing newer in stock either.");
           el("uget").hidden = !found; el("uget").textContent = info.installed ? `Update to ${found?.version}` : "Open the download page";
           el("tabupdates").textContent = found ? "Updates (1)" : "Updates";
         } catch (e) { found = null; if (byHand) say(`Could not check: ${e.message}`); }
@@ -58,7 +63,7 @@ const Host = (() => {
       },
       async get() {
         el("uget").disabled = true;
-        try { if (info.installed) say("Downloading the update."); await call("getUpdate"); if (info.installed) say("Installing. The app closes and opens again by itself."); }
+        try { if (info.installed) say("Downloading the update."); await call("getUpdate"); if (info.installed) say("Updating. Please hold your dodge. The app closes and opens again by itself."); }
         catch (e) { say(`Not updated: ${e.message}`); }
         el("uget").disabled = false;
       },

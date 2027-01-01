@@ -24,9 +24,8 @@ public class PartyStore(string folder)
             throw new InvalidDataException($"That file has your own name on it ({file.Player}). Ask the sender to change their name in Co-op and export again.");
         if (List().Count(x => !Same(x.Player, file.Player)) >= MaxPartners)
             throw new InvalidDataException("You already have two partners. Remove one first.");
-        Remove(file.Player);
         Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, Prefix + file.Player + ".json"), file.ToJson());
+        FileActions.WriteText(Path.Combine(folder, Prefix + file.Player + ".json"), file.ToJson());   // Windows sees "Ann" and "ann" as one name, so this replaces the old file
         return file;
     }
 

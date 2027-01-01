@@ -18,7 +18,7 @@ public record PartyFile(string Kind, int Format, string Player, DateTime SavedAt
     private static readonly HashSet<string> Ids = ItemDb.Db.Select(x => x["Id"]).ToHashSet();
 
     public static PartyFile Create(string player, SaveState state, int character, bool maps) =>
-        new(KindName, CurrentFormat, CleanName(player), state.SavedAt, state.Characters[character] with { Loadouts = null, Rolls = maps ? state.Characters[character].Rolls : [] });
+        new(KindName, CurrentFormat, CleanName(player), state.SavedAt, state.Characters[character] with { Loadouts = null, Fragments = null, Fed = null, Prism = null, Passed = null, Worn = null, Prisms = null, Tree = null, Facts = null, Rolls = maps ? state.Characters[character].Rolls.Select(x => x with { Moon = null, Hours = null }).ToList() : [] });
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
@@ -40,14 +40,14 @@ public record PartyFile(string Kind, int Format, string Player, DateTime SavedAt
         PartyFile? f;
         try { f = JsonSerializer.Deserialize<PartyFile>(text, Json); }
         catch (JsonException) { f = null; }
-        if (f?.Kind != KindName) throw new InvalidDataException("That is not a Flop & Loot party file.");
+        if (f?.Kind != KindName) throw new InvalidDataException("That is not a Flop & Loot party file. Nice try, Nightweaver.");
         if (f.Format != CurrentFormat) throw new InvalidDataException("That file comes from another version of Flop & Loot. Both of you need the newest one.");
         CharacterState? c = f.Character;
         string player = CleanName(f.Player);
         if (player == "" || c?.Obtained == null || c.Rolls == null) throw new InvalidDataException("That party file is not complete.");
 
         return new PartyFile(KindName, CurrentFormat, player, f.SavedAt, new CharacterState(
-            CleanName(c.Name, 40), c.Hardcore,
+            Archetypes(c.Name), c.Hardcore,
             Items(c.Obtained),
             (c.Levels ?? []).Where(x => Ids.Contains(x.Key)).ToDictionary(x => x.Key, x => Math.Clamp(x.Value, 0, 10)),
             Asked(c.Has),
@@ -57,14 +57,18 @@ public record PartyFile(string Kind, int Format, string Player, DateTime SavedAt
                 x.Mode, CleanName(x.Difficulty), x.CurrentPlace == null ? null : Line(x.CurrentPlace),
                 x.Drops.Where(d => d?.Item != null && Ids.Contains(d.Item) && d.State is "open" or "blocked" or "done").Take(5000)
                     .Select(d => new Drop(d.Item, Line(d.World), Line(d.Place), Line(d.Source), d.State, d.ReadyToCraft, d.Personal)).ToList(),
-                Asked(x.QuestItems), Asked(x.Challenges), Math.Clamp(x.BiomesLeft, 0, 10), Places(x.Places))).ToList(),
-            Math.Clamp(c.Slot, 0, 4)));
+                Asked(x.QuestItems), Asked(x.Challenges), Math.Clamp(x.BiomesLeft, 0, 10), Places(x.Places), Quests(x.Quests))).ToList(),
+            Math.Clamp(c.Slot, 0, 4), Challenges: Requirements.CheckUnlocks(c.Challenges)));
     }
+
+    /// <summary>"Hunter / Gunslinger". The slash stays, although it is not safe in a player name.</summary>
+    private static string Archetypes(string? name) => string.Join(" / ", (name ?? "").Split('/').Select(x => CleanName(x, 20)).Where(x => x != "").Take(2));
 
     private static List<Place>? Places(IEnumerable<Place>? list) => list?.Where(x => !string.IsNullOrEmpty(x?.Name)).DistinctBy(x => Line(x.Name)).Take(100).Select(x => new Place(
         Line(x.Name), Line(x.World), Line(x.Story), Lines(x.Links), Lines(x.Stones),
         (x.Spots ?? []).Where(y => y != null && Spot.Kinds.Contains(y.Type)).Take(20).Select(y => new Spot(y.Type, Line(y.Name))).ToList(),
-        Lines(x.Vendors), Found(x.Book), Found(x.Simulacrum), x.BloodMoon)).ToList();
+        Lines(x.Vendors), Found(x.Book), Found(x.Simulacrum), x.BloodMoon, x.Lit == null ? null : Lines(x.Lit).Intersect(Lines(x.Stones)).ToList())).ToList();
+    private static List<QuestItem>? Quests(IEnumerable<QuestItem>? list) => list?.Where(x => !string.IsNullOrEmpty(x?.Name) && x.State is "open" or "done" or "held").Take(200).Select(x => new QuestItem(Line(x.Name), Line(x.Place), x.State)).ToList();
     private static List<string> Lines(IEnumerable<string>? list) => (list ?? []).Where(x => !string.IsNullOrEmpty(x)).Take(20).Select(Line).ToList();
     private static string Found(string? text) => text is "open" or "done" ? text : "";
     private static List<string> Items(IEnumerable<string>? list) => (list ?? []).Where(x => x != null && Ids.Contains(x)).Distinct().ToList();

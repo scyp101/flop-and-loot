@@ -1,0 +1,34 @@
+name: Something does not work
+description: The app crashes, shows the wrong thing, or a button does nothing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please do not attach your save or a co-op file, unless you are happy for others to see it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you see, and what did you expect? A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the app
+      description: It is at the top of the Updates tab.
+      placeholder: 1.3.0
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Where do you play?
+      options: [Steam, Xbox app or Game Pass, Epic Games, Something else]
+    validations:
+      required: true
+  - type: dropdown
+    id: coop
+    attributes:
+      label: Were co-op files loaded?
+      options: ["No", "Yes"]

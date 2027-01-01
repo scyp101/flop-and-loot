@@ -51,6 +51,42 @@ public static class Requirements
     public static Dictionary<string, int> Progress(Character c) =>
         Counted.ToDictionary(x => x, x => c.Profile.Objectives.Find(y => y.Id == x)?.Progress ?? 0);
 
+    /// <summary>The save counts the broken statues, but the item list does not say how many are asked for. Revived allies are only marked as done.</summary>
+    private static readonly Dictionary<string, int> Goals = new() { ["D627C628-4F497780-F6BC269E-A815E1FC"] = 15 };
+
+    /// <summary>Every challenge that unlocks an item, with the items.</summary>
+    private static readonly List<(string Id, List<string> Gives)> Unlocking = Items.Values
+        .Where(x => x.ContainsKey("Prerequisite") && x["Type"] is not ("challenge" or "achievement" or "award"))
+        .SelectMany(x => Words(x["Prerequisite"]).Where(y => Items.TryGetValue(y, out Dictionary<string, string>? i) && (IsObjective(y) || i["Type"] == "award" && i.ContainsKey("Challenge"))).Select(y => (Challenge: y, Item: x["Id"])))
+        .GroupBy(x => x.Challenge).Select(x => (x.Key, x.Select(y => y.Item).Distinct().ToList())).ToList();
+
+    /// <summary>How far a character is with each challenge that unlocks an item. Awards count for the whole account.</summary>
+    public static List<Challenge> Unlocks(Character c) => Unlocking.Select(x =>
+    {
+        bool award = Items[x.Id]["Type"] == "award", shared = award && c.ParentDataset.AccountAwards.Contains(x.Id);
+        string[] steps = award ? Challenges(x.Id) : [x.Id];
+        int Count(string id) => c.Profile.Objectives.Find(y => y.Id == id)?.Progress ?? 0;
+        if (steps.Length > 1)
+        {
+            List<string> left = steps.Where(y => !c.Profile.IsObjectiveAchieved(y)).Select(y => Items[y]["Name"]).ToList();
+            return new Challenge(x.Id, steps.Length - left.Count, steps.Length, shared ? [] : left, x.Gives, shared && left.Count > 0);
+        }
+        int goal = GoalOf(steps[0]);
+        int have = goal == 1 ? c.Profile.IsObjectiveAchieved(steps[0]) ? 1 : 0 : Math.Min(goal, Count(steps[0]));
+        return new Challenge(x.Id, have, goal, [], x.Gives, shared && have < goal);
+    }).ToList();
+
+    /// <summary>Challenges out of a party file. Only known ones, with the goal, the steps and the items from our own list. Null for a file from before challenges.</summary>
+    public static List<Challenge>? CheckUnlocks(IEnumerable<Challenge>? list) => list?.Where(x => x != null).Take(200).DistinctBy(x => x.Id).Join(Unlocking, x => x.Id, x => x.Id, (x, known) =>
+    {
+        string[] steps = Items[x.Id]["Type"] == "award" ? Challenges(x.Id) : [x.Id];
+        HashSet<string> names = steps.Select(y => Items[y]["Name"]).ToHashSet();
+        int goal = steps.Length > 1 ? steps.Length : GoalOf(steps[0]);
+        return new Challenge(x.Id, Math.Clamp(x.Have, 0, goal), goal, steps.Length > 1 ? (x.Left ?? []).Where(y => y != null && names.Contains(y)).Distinct().ToList() : [], known.Gives, x.Shared);
+    }).ToList();
+
+    private static int GoalOf(string id) => Items[id].TryGetValue("ChallengeCount", out string? n) ? int.Parse(n) : Goals.GetValueOrDefault(id, 1);
+
     public static List<string> QuestItems(RolledWorld world) => Held(world.QuestInventory);
 
     public static List<string> Challenges(RolledWorld world) => Asked.Where(x => IsObjective(x) && !Counted.Contains(x) && world.CanGetChallenge(x)).ToList();

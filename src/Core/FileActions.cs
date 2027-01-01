@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace FlopAndLoot.Core;
 
 /// <summary>
-/// The file actions the page may ask for. Reading is open. Writing is limited to backup folders the app made itself
+/// The file actions the page may ask for. Reading is open, and so is making an empty folder. Writing files is limited to backup folders the app made itself
 /// and, for a restore, to .sav files in a folder that already holds a profile.sav.
 /// </summary>
 public static partial class FileActions
@@ -48,10 +48,27 @@ public static partial class FileActions
         bool restore = target.EndsWith(".sav", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(Path.GetDirectoryName(target)!, "profile.sav"));
         if (!restore && !InBackup(target)) throw new UnauthorizedAccessException("Not allowed outside the backup and save folders.");
         // The game may have the save open, so ask for shared access. Keep the time, as a plain copy does.
-        using (FileStream read = File.Open(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        using (FileStream write = File.Create(target))
-            read.CopyTo(write);
-        File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(source));
+        Replace(target, part =>
+        {
+            using (FileStream read = File.Open(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (FileStream write = File.Create(part))
+            {
+                read.CopyTo(write);
+                write.Flush(true);
+                if (write.Length != read.Length) throw new IOException("The file changed while it was copied. Try again.");
+            }
+            File.SetLastWriteTimeUtc(part, File.GetLastWriteTimeUtc(source));
+        });
+    }
+
+    public static void WriteText(string path, string text) => Replace(path, part => File.WriteAllText(part, text));
+
+    /// <summary>Writes a second file first and then puts it in place of the old one. When something fails halfway, the old file is still whole.</summary>
+    private static void Replace(string target, Action<string> write)
+    {
+        string part = target + ".part";
+        try { write(part); File.Move(part, target, true); }
+        catch { File.Delete(part); throw; }
     }
 
     public static void Rename(string from, string to)

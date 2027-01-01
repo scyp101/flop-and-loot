@@ -1,0 +1,28 @@
+name: A text or number is wrong
+description: How to get an item, where it is, what it does, or a number in a build
+labels: [bug]
+body:
+  - type: input
+    id: item
+    attributes:
+      label: Which item, area or build number?
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What does the app say?
+    validations:
+      required: true
+  - type: textarea
+    id: right
+    attributes:
+      label: What should it say, and how do you know?
+      description: A screenshot from the game or a link is best. For a build number, add the stats page of the game and the build as text (open the build, press Share, then Copy as text).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the app
+      placeholder: 1.3.0

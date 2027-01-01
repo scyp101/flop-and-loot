@@ -18,7 +18,7 @@ internal class MainForm : SeamlessForm
     private readonly Settings _settings = Settings.Load();
     private readonly Version _version = typeof(MainForm).Assembly.GetName().Version!;
     private readonly Updater _updater;
-    private readonly PartyStore _party = new(Path.Combine(Settings.Home, "party"));
+    private PartyStore _party = new(Path.Combine(Settings.Home, "party"));
     private Update? _update;
     private SaveState? _state;
 
@@ -104,6 +104,12 @@ internal class MainForm : SeamlessForm
         catch (Exception e) { Post(new { id, error = e.Message }); }
     }
 
+    private PrismPlanned Plan(int character, int prism, string[] goal)
+    {
+        CharacterState me = (_state ?? throw new InvalidOperationException("Load your save first.")).Characters[character];
+        return Prisms.Plan(me.Prisms![prism], me.Fragments!, goal);
+    }
+
     private async Task<object?> Answer(string op, string[] a) => op switch
     {
         "readdir" => await Task.Run(() => FileActions.Readdir(a[0])),
@@ -117,7 +123,8 @@ internal class MainForm : SeamlessForm
         "trash" => await Do(() => Trash(a[0])),
         "reveal" => await Do(() => Process.Start(new ProcessStartInfo(FileActions.Existing(a[0]) + Path.DirectorySeparatorChar) { UseShellExecute = true })),
         "browse" => Browse(a[0]),
-        "about" => new { version = _version.ToString(3), installed = Installed, autoUpdate = _settings.AutoUpdate, triedUpdate = _settings.TriedUpdate },
+        "about" => new { version = _version.ToString(3), installed = Installed, autoUpdate = _settings.AutoUpdate, triedUpdate = _settings.TriedUpdate, backups = Settings.Backups },
+        "profile" => UseProfile(a[0]),
         "autoUpdate" => await Do(() => { _settings.AutoUpdate = a[0] == "true"; _settings.Save(); }),
         "checkUpdate" => _update = await _updater.Check(),
         "getUpdate" => await GetUpdate(),
@@ -126,9 +133,29 @@ internal class MainForm : SeamlessForm
         "partyRemove" => await Do(() => _party.Remove(a[0])),
         "partyExport" => Export(a[0], int.Parse(a[1]), int.Parse(a[2]), a[3] == "true"),
         "partyBlocked" => await Task.Run(() => Blocked(a[0], a[1], int.Parse(a[2]))),
+        "partySync" => await Task.Run(() => Sync(a[0], a[1], a[2], int.Parse(a[3]), a[4] == "true", a[5].Split('\n', StringSplitOptions.RemoveEmptyEntries))),
+        "prismParts" => await Task.Run(() => Prisms.Parts.Value),
+        "prismPlan" => await Task.Run(() => Plan(int.Parse(a[0]), int.Parse(a[1]), a[2].Split('\n', StringSplitOptions.RemoveEmptyEntries))),
+        "saveText" => SaveText(a[0], a[1]),
         "window" => Window(a[0]),
         _ => throw new ArgumentException($"Unknown call: {op}"),
     };
+
+    /// <summary>Each profile of the page has its own co-op group. The first one, "", keeps the folder from before there were profiles.</summary>
+    private object? UseProfile(string id)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-z0-9]{0,16}$")) throw new ArgumentException("Unknown profile.");
+        _party = new PartyStore(Path.Combine(Settings.Home, id == "" ? "party" : "party-" + id));
+        return null;
+    }
+
+    /// <summary>Writes the player's file to the shared folder and takes the others' files from it.</summary>
+    private PartySync.Result Sync(string folder, string id, string name, int character, bool maps, string[] skip)
+    {
+        PartyFile file = PartyFile.Create(name, _state ?? throw new InvalidOperationException("Load your save first."), character, maps);
+        if (file.Player == "") throw new InvalidOperationException("Enter your name first.");
+        return PartySync.Run(FileActions.Full(folder), id, file, _party, skip);
+    }
 
     /// <summary>Asks where to save the player's party file. Returns the file name, or null when the player cancels.</summary>
     private string? Export(string name, int character, int items, bool maps)
@@ -155,6 +182,22 @@ internal class MainForm : SeamlessForm
         Dictionary<string, Dictionary<string, List<List<Need>>>> blocked = new() { [""] = Requirements.Missing(map, me) };
         foreach (PartyFile p in partners) blocked[p.Player] = Requirements.Missing(map, p.Character);
         return blocked;
+    }
+
+    /// <summary>Asks where to save a small text file that the page made, such as a build. Returns the file name, or null when the player cancels.</summary>
+    private string? SaveText(string name, string text)
+    {
+        if (text.Length > 20_000_000) throw new InvalidDataException("That is too much for one file.");
+        string extension = Path.GetExtension(name);
+        if (extension is not (".flopbuild" or ".flopprofile")) throw new ArgumentException("Unknown file type.");
+        using SaveFileDialog dialog = new()
+        {
+            FileName = PartyFile.CleanName(Path.GetFileNameWithoutExtension(name), 80) + extension, DefaultExt = extension, AddExtension = true,
+            Filter = $"Flop & Loot file|*{extension}", Title = "Save as",
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return null;
+        File.WriteAllText(dialog.FileName, text);
+        return Path.GetFileName(dialog.FileName);
     }
 
     private object? Window(string what)
